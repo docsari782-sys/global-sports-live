@@ -34,3 +34,120 @@ jobs:
 
       - name: Analyze Dart source
         run: flutter analyze --no-fatal-infos
+
+      - name: Generate Android project files
+        run: flutter create --org com.globalsportslive --project-name global_sports_live --platforms=android .
+
+      - name: Configure Firebase and Android Picture-in-Picture
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json
+          import re
+          import xml.etree.ElementTree as ET
+
+          root = Path("android/build.gradle.kts")
+          app = Path("android/app/build.gradle.kts")
+          google_json = Path("android/app/google-services.json")
+          if not google_json.exists():
+              raise SystemExit("google-services.json missing")
+          config = json.loads(google_json.read_text())
+          packages = [
+              item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for item in config.get("client", [])
+          ]
+          if "com.globalsportslive.global_sports_live" not in packages:
+              raise SystemExit("Firebase Android package mismatch")
+
+          root_text = root.read_text()
+          plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
+          if "com.google.gms.google-services" not in root_text:
+              if "plugins {" in root_text:
+                  root_text = root_text.replace("plugins {", "plugins {\\n    " + plugin, 1)
+              else:
+                  root_text = "plugins {\\n    " + plugin + "\\n}\\n\\n" + root_text
+              root.write_text(root_text)
+
+          app_text = app.read_text()
+          if 'id("com.google.gms.google-services")' not in app_text:
+              app_text = app_text.replace("plugins {", 'plugins {\\n    id("com.google.gms.google-services")', 1)
+          if "minSdk = flutter.minSdkVersion" in app_text:
+              app_text = app_text.replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
+          elif not re.search(r"minSdk\\s*=\\s*24", app_text):
+              raise SystemExit("Could not configure minSdk 24")
+          app.write_text(app_text)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(manifest)
+          manifest_root = tree.getroot()
+          android_name = "{http://schemas.android.com/apk/res/android}name"
+          if not any(child.tag == "uses-permission" and child.get(android_name) == "android.permission.INTERNET" for child in manifest_root):
+              ET.SubElement(manifest_root, "uses-permission", {android_name: "android.permission.INTERNET"})
+          application = manifest_root.find("application")
+          activity = next((item for item in application.findall("activity") if item.get(android_name) == ".MainActivity"), None)
+          if activity is None:
+              raise SystemExit("MainActivity missing from AndroidManifest")
+          attr = "{http://schemas.android.com/apk/res/android}"
+          activity.set(attr + "supportsPictureInPicture", "true")
+          activity.set(attr + "resizeableActivity", "true")
+          changes = set((activity.get(attr + "configChanges") or "").split("|"))
+          changes.update({"screenSize", "smallestScreenSize", "screenLayout", "orientation"})
+          activity.set(attr + "configChanges", "|".join(sorted(changes)))
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          ET.parse(manifest)
+
+          kotlin_dir = Path("android/app/src/main/kotlin/com/globalsportslive/global_sports_live")
+          kotlin_dir.mkdir(parents=True, exist_ok=True)
+          (kotlin_dir / "MainActivity.kt").write_text("""package com.globalsportslive.global_sports_live
+
+          import android.app.PictureInPictureParams
+          import android.content.res.Configuration
+          import android.os.Build
+          import android.util.Rational
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+
+          class MainActivity : FlutterActivity() {
+              private var pipChannel: MethodChannel? = null
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  pipChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "global_sports_live/pip")
+                  pipChannel?.setMethodCallHandler { call, result ->
+                      if (call.method != "enterPictureInPicture") {
+                          result.notImplemented()
+                      } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                          result.error("PIP_UNSUPPORTED", "Android 8.0 or newer is required.", null)
+                      } else {
+                          try {
+                              val width = (call.argument<Int>("aspectWidth") ?: 16).coerceIn(1, 1000)
+                              val height = (call.argument<Int>("aspectHeight") ?: 9).coerceIn(1, 1000)
+                              val params = PictureInPictureParams.Builder().setAspectRatio(Rational(width, height)).build()
+                              result.success(enterPictureInPictureMode(params))
+                          } catch (error: Exception) {
+                              result.error("PIP_FAILED", error.message, null)
+                          }
+                      }
+                  }
+              }
+
+              override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+                  super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+                  pipChannel?.invokeMethod("pipModeChanged", isInPictureInPictureMode)
+              }
+          }
+          """)
+          print("Android Firebase and PiP setup completed.")
+          PY
+
+      - name: Build Android release APK
+        run: flutter build apk --release
+
+      - name: Upload release APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: global-sports-live-release-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

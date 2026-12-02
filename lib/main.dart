@@ -348,15 +348,18 @@ class _HomePageState extends State<HomePage> {
           onPressed: () => setState(() => _menuOpen = !_menuOpen),
           icon: const Icon(Icons.menu_rounded, color: Colors.white),
         ),
-        title: const Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.sports_soccer, color: neon, size: 25),
-            SizedBox(width: 8),
-            Text('GLOBAL SPORTS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5)),
-            SizedBox(width: 4),
-            Text('LIVE', style: TextStyle(color: neon, fontWeight: FontWeight.w900)),
-          ],
+        title: GestureDetector(
+          onLongPress: _openAdminLogin,
+          child: const Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.sports_soccer, color: neon, size: 25),
+              SizedBox(width: 8),
+              Text('GLOBAL SPORTS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5)),
+              SizedBox(width: 4),
+              Text('LIVE', style: TextStyle(color: neon, fontWeight: FontWeight.w900)),
+            ],
+          ),
         ),
         actions: [
           IconButton(

@@ -716,29 +716,6 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _hero() => Container(
-        padding: const EdgeInsets.all(20),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(22),
-          gradient: const LinearGradient(
-            colors: [Color(0xFF26351A), Color(0xFF111A0D), Color(0xFF111411)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-          border: Border.all(color: neon.withOpacity(.25)),
-        ),
-        child: const Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('THE WORLD OF SPORTS', style: TextStyle(color: neon, fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w900)),
-            SizedBox(height: 9),
-            Text('Every game.\nOne destination.', style: TextStyle(fontSize: 28, height: 1.08, fontWeight: FontWeight.w900)),
-            SizedBox(height: 10),
-            Text('Live scores, fixtures and authorised streams.', style: TextStyle(color: Colors.white70)),
-          ],
-        ),
-      );
-
   Widget _sectionTitle(String title, String subtitle) => Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -916,16 +893,6 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
-
-  Widget _pill(String text, {bool red = false}) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: red ? liveRed.withOpacity(.16) : Colors.white10,
-          borderRadius: BorderRadius.circular(30),
-          border: red ? Border.all(color: liveRed.withOpacity(.55)) : null,
-        ),
-        child: Text(text, style: TextStyle(color: red ? liveRed : Colors.white70, fontSize: 10, fontWeight: FontWeight.w900)),
-      );
 
   Future<void> _openAdminLogin() async {
     await showDialog(

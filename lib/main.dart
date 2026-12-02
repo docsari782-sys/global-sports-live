@@ -89,7 +89,7 @@ class _AnnouncementTickerState extends State<AnnouncementTicker>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: Duration(milliseconds: (widget.message.length * 115).clamp(7000, 24000)),
+    duration: Duration(milliseconds: (widget.message.length * 115).clamp(7000, 24000).toInt()),
   )..repeat();
 
   @override
@@ -1239,6 +1239,15 @@ class _PlayerPageState extends State<PlayerPage> {
   VideoPlayerController? controller;
   String? error;
   bool isFullscreen = false;
+  double volume = 1.0;
+
+  Future<void> _setVolume(double value) async {
+    final c = controller;
+    if (c == null) return;
+    final safeValue = value.clamp(0.0, 1.0).toDouble();
+    await c.setVolume(safeValue);
+    if (mounted) setState(() => volume = safeValue);
+  }
 
   @override
   void initState() {
@@ -1295,8 +1304,35 @@ class _PlayerPageState extends State<PlayerPage> {
                     fit: StackFit.expand,
                     children: [
                       Center(child: VideoPlayer(c)),
-                      Align(
-                        alignment: Alignment.bottomCenter,
+                      Positioned(
+                        left: 10,
+                        right: 10,
+                        bottom: 12,
+                        child: Row(
+                          children: [
+                            IconButton(
+                              tooltip: volume == 0 ? 'Unmute' : 'Mute',
+                              visualDensity: VisualDensity.compact,
+                              onPressed: () => _setVolume(volume == 0 ? 1 : 0),
+                              icon: Icon(volume == 0 ? Icons.volume_off : Icons.volume_up, color: Colors.white),
+                            ),
+                            Expanded(
+                              child: Slider(
+                                value: volume,
+                                min: 0,
+                                max: 1,
+                                onChanged: _setVolume,
+                                activeColor: neon,
+                                inactiveColor: Colors.white30,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Positioned(
+                        left: 0,
+                        right: 0,
+                        bottom: 0,
                         child: VideoProgressIndicator(c, allowScrubbing: true),
                       ),
                       Center(

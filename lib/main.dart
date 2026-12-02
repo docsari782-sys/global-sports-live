@@ -444,6 +444,7 @@ class _HomePageState extends State<HomePage> {
   StreamSubscription<RemoteConfigUpdate>? _remoteConfigSubscription;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _settingsSubscription;
   String remoteAnnouncement = '';
+  bool _hasFirestoreAnnouncementSetting = false;
   Timer? _countdownTimer;
   DateTime _clockNow = DateTime.now();
 
@@ -458,12 +459,13 @@ class _HomePageState extends State<HomePage> {
         .where('key', isEqualTo: 'home_announcement').snapshots().listen((snapshot) {
       if (!mounted) return;
       final value = snapshot.docs.isEmpty ? '' : (snapshot.docs.first.data()['value'] ?? '').toString().trim();
+      _hasFirestoreAnnouncementSetting = snapshot.docs.isNotEmpty;
       setState(() => remoteAnnouncement = snapshot.docs.isEmpty ? FirebaseRemoteConfig.instance.getString('home_announcement').trim() : value);
     }, onError: (error) => debugPrint('Announcement settings listener failed: $error'));
     _remoteConfigSubscription = FirebaseRemoteConfig.instance.onConfigUpdated.listen((_) async {
       try {
         await FirebaseRemoteConfig.instance.activate();
-        if (!mounted) return;
+        if (!mounted || _hasFirestoreAnnouncementSetting) return;
         setState(_loadRemoteAnnouncement);
       } catch (error) {
         debugPrint('Remote Config update failed: $error');

@@ -167,11 +167,16 @@ class _HomePageState extends State<HomePage> {
   final Set<String> favorites = {};
   StreamSubscription<RemoteConfigUpdate>? _remoteConfigSubscription;
   String remoteAnnouncement = '';
+  Timer? _countdownTimer;
+  DateTime _clockNow = DateTime.now();
 
   @override
   void initState() {
     super.initState();
     _loadFavorites();
+    _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() => _clockNow = DateTime.now());
+    });
     _loadRemoteAnnouncement();
     _remoteConfigSubscription = FirebaseRemoteConfig.instance.onConfigUpdated.listen((_) async {
       try {
@@ -217,6 +222,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _remoteConfigSubscription?.cancel();
+    _countdownTimer?.cancel();
     super.dispose();
   }
 
@@ -402,6 +408,9 @@ class _HomePageState extends State<HomePage> {
 
   Widget _matchCard(MatchItem m) {
     final isLive = m.status.toLowerCase() == 'live';
+    final startValue = m.data['startAt'];
+    final startAt = startValue is Timestamp ? startValue.toDate() : null;
+    final remaining = startAt == null ? null : startAt.difference(_clockNow);
     final saved = favorites.contains(m.id);
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
@@ -455,6 +464,20 @@ class _HomePageState extends State<HomePage> {
                   Expanded(child: Text(m.teamB, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700))),
                 ],
               ),
+              if (!isLive && m.status.toLowerCase() == 'upcoming' && startAt != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Starts: ${startAt.toLocal().year}-${startAt.toLocal().month.toString().padLeft(2, '0')}-${startAt.toLocal().day.toString().padLeft(2, '0')} • ${startAt.toLocal().hour.toString().padLeft(2, '0')}:${startAt.toLocal().minute.toString().padLeft(2, '0')}',
+                  style: const TextStyle(color: Colors.white70, fontSize: 12),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  remaining == null || remaining.isNegative
+                      ? 'Starting now'
+                      : 'Starts in ${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}',
+                  style: const TextStyle(color: neon, fontSize: 14, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()]),
+                ),
+              ],
               if (m.channel.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 Text('Channel: ${m.channel}', style: const TextStyle(color: Colors.white54, fontSize: 12)),

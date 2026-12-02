@@ -1,875 +1,657 @@
-
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:video_player/video_player.dart';
 
-const Color bg = Color(0xFF080D0B);
-const Color panel = Color(0xFF121B17);
-const Color panel2 = Color(0xFF1A2720);
-const Color neon = Color(0xFF00F58A);
-const Color muted = Color(0xFF89968E);
+const neon = Color(0xFFB7FF00);
+const bg = Color(0xFF080B08);
+const panel = Color(0xFF151A14);
 
-// Match data structure.
-// Later, this data can be loaded from the server.
-class MatchData {
-  final String id;
-  final String sport;
-  final String tournament;
-  final String team1;
-  final String team2;
-  final String status;
-  final String time;
-  final String score1;
-  final String score2;
-  final bool hasStream;
-
-  const MatchData({
-    required this.id,
-    required this.sport,
-    required this.tournament,
-    required this.team1,
-    required this.team2,
-    required this.status,
-    required this.time,
-    this.score1 = '',
-    this.score2 = '',
-    this.hasStream = false,
-  });
+Future<void> main() async {
+WidgetsFlutterBinding.ensureInitialized();
+await Firebase.initializeApp();
+runApp(const GlobalSportsLiveApp());
 }
 
-// Temporary demo data.
-// Real matches will come from the server later.
-const List<MatchData> matches = [
-  MatchData(
-    id: 'test',
-    sport: 'Cricket',
-    tournament: 'VIDEO PLAYER TEST',
-    team1: 'TEAM A',
-    team2: 'TEAM B',
-    status: 'LIVE',
-    time: 'Demo Stream',
-    hasStream: true,
-  ),
-  MatchData(
-    id: 'football1',
-    sport: 'Football',
-    tournament: 'INTERNATIONAL FOOTBALL',
-    team1: 'BRAZIL',
-    team2: 'ARGENTINA',
-    status: 'UPCOMING',
-    time: 'Coming Soon',
-  ),
-  MatchData(
-    id: 'cricket1',
-    sport: 'Cricket',
-    tournament: 'INTERNATIONAL CRICKET',
-    team1: 'INDIA',
-    team2: 'AUSTRALIA',
-    status: 'UPCOMING',
-    time: 'Coming Soon',
-  ),
-  MatchData(
-    id: 'tennis1',
-    sport: 'Tennis',
-    tournament: 'TENNIS CHAMPIONSHIP',
-    team1: 'PLAYER A',
-    team2: 'PLAYER B',
-    status: 'UPCOMING',
-    time: 'Coming Soon',
-  ),
-];
+class GlobalSportsLiveApp extends StatelessWidget {
+const GlobalSportsLiveApp({super.key});
 
-void main() {
-  runApp(const GlobalSportsLive());
+@override
+Widget build(BuildContext context) => MaterialApp(
+title: 'Global Sports Live',
+debugShowCheckedModeBanner: false,
+theme: ThemeData(
+brightness: Brightness.dark,
+scaffoldBackgroundColor: bg,
+colorScheme: ColorScheme.fromSeed(
+seedColor: neon,
+brightness: Brightness.dark,
+surface: panel,
+),
+appBarTheme: const AppBarTheme(
+backgroundColor: bg,
+foregroundColor: Colors.white,
+elevation: 0,
+),
+inputDecorationTheme: InputDecorationTheme(
+filled: true,
+fillColor: panel,
+border: OutlineInputBorder(
+borderRadius: BorderRadius.circular(14),
+borderSide: BorderSide.none,
+),
+),
+elevatedButtonTheme: ElevatedButtonThemeData(
+style: ElevatedButton.styleFrom(
+backgroundColor: neon,
+foregroundColor: Colors.black,
+minimumSize: const Size(0, 48),
+shape: RoundedRectangleBorder(
+borderRadius: BorderRadius.circular(13),
+),
+),
+),
+),
+home: const HomePage(),
+);
 }
 
-class GlobalSportsLive extends StatelessWidget {
-  const GlobalSportsLive({super.key});
+class MatchItem {
+MatchItem(this.id, this.data);
+final String id;
+final Map<String, dynamic> data;
 
-  @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Global Sports Live',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        brightness: Brightness.dark,
-        scaffoldBackgroundColor: bg,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: neon,
-          brightness: Brightness.dark,
-        ),
-        fontFamily: 'Roboto',
-      ),
-      home: const MainScreen(),
-    );
-  }
+String get title => (data['title'] ?? 'Untitled match').toString();
+String get sport => (data['sport'] ?? 'Other').toString();
+String get status => (data['status'] ?? 'Upcoming').toString();
+String get teamA => (data['teamA'] ?? 'Team A').toString();
+String get teamB => (data['teamB'] ?? 'Team B').toString();
+String get score => (data['score'] ?? '').toString();
+String get streamUrl => (data['streamUrl'] ?? '').toString();
+String get imageUrl => (data['imageUrl'] ?? '').toString();
+String get channel => (data['channel'] ?? '').toString();
 }
 
-class MainScreen extends StatefulWidget {
-  const MainScreen({super.key});
+final matchesRef = FirebaseFirestore.instance.collection('matches');
 
-  @override
-  State<MainScreen> createState() => _MainScreenState();
+class HomePage extends StatefulWidget {
+const HomePage({super.key});
+@override
+State<HomePage> createState() => _HomePageState();
 }
 
-class _MainScreenState extends State<MainScreen> {
-  int selectedTab = 0;
-  String selectedSport = 'All';
-  final Set<String> favorites = {};
+class _HomePageState extends State<HomePage> {
+String category = 'All';
+int tab = 0;
+final Set<String> favorites = {};
 
-  void toggleFavorite(String id) {
-    setState(() {
-      if (favorites.contains(id)) {
-        favorites.remove(id);
-      } else {
-        favorites.add(id);
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      body: SafeArea(
-        child: IndexedStack(
-          index: selectedTab,
-          children: [
-            buildHome(),
-            buildLivePage(),
-            buildSportsPage(),
-            buildFavoritesPage(),
-          ],
-        ),
-      ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF101713),
-        indicatorColor: neon.withOpacity(0.15),
-        selectedIndex: selectedTab,
-        onDestinationSelected: (index) {
-          setState(() {
-            selectedTab = index;
-          });
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home, color: neon),
-            label: 'Home',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.live_tv_outlined),
-            selectedIcon: Icon(Icons.live_tv, color: neon),
-            label: 'Live',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.sports_outlined),
-            selectedIcon: Icon(Icons.sports, color: neon),
-            label: 'Sports',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.favorite_border),
-            selectedIcon: Icon(Icons.favorite, color: neon),
-            label: 'Saved',
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 18),
-      child: Row(
-        children: [
-          Container(
-            width: 43,
-            height: 43,
-            decoration: BoxDecoration(
-              color: neon,
-              borderRadius: BorderRadius.circular(13),
-            ),
-            child: const Icon(
-              Icons.sports,
-              color: Colors.black,
-              size: 27,
-            ),
-          ),
-          const SizedBox(width: 11),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'GLOBAL SPORTS',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 16,
-                    letterSpacing: 1.1,
-                  ),
-                ),
-                Text(
-                  'LIVE YOUR GAME',
-                  style: TextStyle(
-                    color: neon,
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 2,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(Icons.search, color: Colors.white),
-          ),
-          IconButton(
-            onPressed: () {},
-            icon: const Icon(
-              Icons.notifications_none,
-              color: Colors.white,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildHome() {
-    final filtered = matches.where((match) {
-      return selectedSport == 'All' ||
-          match.sport == selectedSport;
-    }).toList();
-
-    return ListView(
-      padding: EdgeInsets.zero,
-      children: [
-        buildHeader(),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          child: buildHero(),
-        ),
-        const SizedBox(height: 25),
-        sectionTitle('EXPLORE SPORTS', 'All Sports'),
-        const SizedBox(height: 14),
-        buildSportCategories(),
-        const SizedBox(height: 27),
-        sectionTitle('LIVE NOW', 'See All'),
-        const SizedBox(height: 13),
-        ...matches
-            .where((m) => m.status == 'LIVE')
-            .map((m) => buildMatchCard(m)),
-        const SizedBox(height: 20),
-        sectionTitle('UPCOMING MATCHES', 'View All'),
-        const SizedBox(height: 13),
-        ...filtered
-            .where((m) => m.status == 'UPCOMING')
-            .map((m) => buildMatchCard(m)),
-        const SizedBox(height: 30),
-        const Center(
-          child: Text(
-            'GLOBAL SPORTS LIVE',
-            style: TextStyle(
-              color: muted,
-              fontSize: 11,
-              letterSpacing: 2,
-            ),
-          ),
-        ),
-        const SizedBox(height: 22),
-      ],
-    );
-  }
-
-  Widget buildHero() {
-    return Container(
-      height: 190,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(22),
-        gradient: const LinearGradient(
-          colors: [
-            Color(0xFF17442F),
-            Color(0xFF0D2118),
-            Color(0xFF111A15),
-          ],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
-        border: Border.all(
-          color: neon.withOpacity(0.25),
-        ),
-      ),
-      child: Stack(
-        children: [
-          const Positioned(
-            right: -8,
-            bottom: -12,
-            child: Icon(
-              Icons.sports_soccer,
-              size: 140,
-              color: Color(0xFF24533B),
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 5,
-                ),
-                decoration: BoxDecoration(
-                  color: neon,
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: const Text(
-                  'SPORTS • EVERYWHERE',
-                  style: TextStyle(
-                    color: Colors.black,
-                    fontSize: 9,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-              const Spacer(),
-              const Text(
-                'ALL SPORTS.\nONE DESTINATION.',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 23,
-                  height: 1.2,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.5,
-                ),
-              ),
-              const SizedBox(height: 7),
-              const Text(
-                'Your world of sports starts here.',
-                style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget sectionTitle(String title, String action) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            title,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w900,
-              letterSpacing: 1,
-            ),
-          ),
-          Text(
-            action,
-            style: const TextStyle(
-              color: neon,
-              fontSize: 11,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildSportCategories() {
-    final sports = [
-      ('All', Icons.grid_view_rounded),
-      ('Cricket', Icons.sports_cricket),
-      ('Football', Icons.sports_soccer),
-      ('Tennis', Icons.sports_tennis),
-      ('Basketball', Icons.sports_basketball),
-    ];
-
-    return SizedBox(
-      height: 92,
-      child: ListView.separated(
-        padding: const EdgeInsets.symmetric(horizontal: 20),
-        scrollDirection: Axis.horizontal,
-        itemCount: sports.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 12),
-        itemBuilder: (context, index) {
-          final name = sports[index].$1;
-          final icon = sports[index].$2;
-          final active = selectedSport == name;
-
-          return GestureDetector(
-            onTap: () {
-              setState(() {
-                selectedSport = name;
-              });
-            },
-            child: Container(
-              width: 76,
-              decoration: BoxDecoration(
-                color: active ? neon : panel,
-                borderRadius: BorderRadius.circular(15),
-                border: Border.all(
-                  color: active ? neon : Colors.white10,
-                ),
-              ),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    icon,
-                    color: active ? Colors.black : neon,
-                    size: 26,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    name,
-                    style: TextStyle(
-                      color: active ? Colors.black : Colors.white,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget buildMatchCard(MatchData match) {
-    final isLive = match.status == 'LIVE';
-    final isSaved = favorites.contains(match.id);
-
-    return Container(
-      margin: const EdgeInsets.symmetric(
-        horizontal: 20,
-        vertical: 6,
-      ),
-      decoration: BoxDecoration(
-        color: panel,
-        borderRadius: BorderRadius.circular(17),
-        border: Border.all(
-          color: isLive
-              ? neon.withOpacity(0.3)
-              : Colors.white10,
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(15),
-        child: Column(
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    match.tournament,
-                    style: const TextStyle(
-                      color: muted,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.6,
-                    ),
-                  ),
-                ),
-                if (isLive)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: neon.withOpacity(0.13),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      children: [
-                        Icon(
-                          Icons.circle,
-                          size: 7,
-                          color: neon,
-                        ),
-                        SizedBox(width: 5),
-                        Text(
-                          'LIVE',
-                          style: TextStyle(
-                            color: neon,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else
-                  const Text(
-                    'UPCOMING',
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                IconButton(
-                  visualDensity: VisualDensity.compact,
-                  onPressed: () => toggleFavorite(match.id),
-                  icon: Icon(
-                    isSaved
-                        ? Icons.favorite
-                        : Icons.favorite_border,
-                    color: isSaved ? neon : muted,
-                    size: 19,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 15),
-            Row(
-              children: [
-                Expanded(
-                  child: teamBox(match.team1),
-                ),
-                const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 12),
-                  child: Text(
-                    'VS',
-                    style: TextStyle(
-                      color: neon,
-                      fontWeight: FontWeight.w900,
-                      fontSize: 13,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: teamBox(match.team2),
-                ),
-              ],
-            ),
-            const SizedBox(height: 15),
-            const Divider(color: Colors.white10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(
-                  match.time,
-                  style: const TextStyle(
-                    color: muted,
-                    fontSize: 11,
-                  ),
-                ),
-                if (match.hasStream)
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (_) => const PlayerScreen(),
-                        ),
-                      );
-                    },
-                    icon: const Icon(
-                      Icons.play_circle_fill,
-                      color: neon,
-                      size: 19,
-                    ),
-                    label: const Text(
-                      'WATCH NOW',
-                      style: TextStyle(
-                        color: neon,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  )
-                else
-                  const Text(
-                    'Details coming soon',
-                    style: TextStyle(
-                      color: muted,
-                      fontSize: 10,
-                    ),
-                  ),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget teamBox(String name) {
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 13),
-      decoration: BoxDecoration(
-        color: panel2,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Center(
-        child: Text(
-          name,
-          style: const TextStyle(
-            color: Colors.white,
-            fontSize: 12,
-            fontWeight: FontWeight.w900,
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget buildLivePage() {
-    final liveMatches =
-        matches.where((m) => m.status == 'LIVE').toList();
-
-    return ListView(
-      children: [
-        buildHeader(),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 10, 20, 18),
-          child: Text(
-            'LIVE SPORTS',
-            style: TextStyle(
-              color: neon,
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        if (liveMatches.isEmpty)
-          emptyMessage('No live matches right now.')
-        else
-          ...liveMatches.map((m) => buildMatchCard(m)),
-      ],
-    );
-  }
-
-  Widget buildSportsPage() {
-    return ListView(
-      children: [
-        buildHeader(),
-        const Padding(
-          padding: EdgeInsets.all(20),
-          child: Text(
-            'ALL SPORTS',
-            style: TextStyle(
-              color: neon,
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        buildSportCategories(),
-        const SizedBox(height: 20),
-        ...matches.map((m) => buildMatchCard(m)),
-      ],
-    );
-  }
-
-  Widget buildFavoritesPage() {
-    final savedMatches =
-        matches.where((m) => favorites.contains(m.id)).toList();
-
-    return ListView(
-      children: [
-        buildHeader(),
-        const Padding(
-          padding: EdgeInsets.all(20),
-          child: Text(
-            'SAVED MATCHES',
-            style: TextStyle(
-              color: neon,
-              fontSize: 22,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-        ),
-        if (savedMatches.isEmpty)
-          emptyMessage('Your favorite matches will appear here.')
-        else
-          ...savedMatches.map((m) => buildMatchCard(m)),
-      ],
-    );
-  }
-
-  Widget emptyMessage(String message) {
-    return Padding(
-      padding: const EdgeInsets.all(40),
-      child: Column(
-        children: [
-          const Icon(
-            Icons.sports,
-            size: 45,
-            color: muted,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: const TextStyle(color: muted),
-          ),
-        ],
-      ),
-    );
-  }
+@override
+Widget build(BuildContext context) {
+return Scaffold(
+appBar: AppBar(
+title: const Row(
+children: [
+Icon(Icons.sports_soccer, color: neon, size: 27),
+SizedBox(width: 9),
+Text('GLOBAL SPORTS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: 1)),
+SizedBox(width: 5),
+Text('LIVE', style: TextStyle(color: neon, fontWeight: FontWeight.w900)),
+],
+),
+actions: [
+IconButton(
+tooltip: 'Admin login',
+onPressed: _openAdminLogin,
+icon: const Icon(Icons.admin_panel_settings_outlined, color: neon),
+),
+],
+),
+body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+stream: matchesRef.orderBy('startAt').snapshots(),
+builder: (context, snapshot) {
+if (snapshot.hasError) {
+return const Center(child: Text('Could not load matches. Check Firestore Rules and connection.'));
+}
+if (!snapshot.hasData) {
+return const Center(child: CircularProgressIndicator(color: neon));
+}
+final all = snapshot.data!.docs
+.map((d) => MatchItem(d.id, d.data()))
+.toList();
+final filtered = all.where((m) {
+final catOk = category == 'All' || m.sport.toLowerCase() == category.toLowerCase();
+final favOk = tab != 1 || favorites.contains(m.id);
+return catOk && favOk;
+}).toList();
+final live = filtered.where((m) => m.status.toLowerCase() == 'live').toList();
+final upcoming = filtered.where((m) => m.status.toLowerCase() != 'live').toList();
+return ListView(
+padding: const EdgeInsets.fromLTRB(16, 8, 16, 28),
+children: [
+_hero(),
+const SizedBox(height: 22),
+sectionTitle(tab == 1 ? 'YOUR FAVOURITES' : 'SPORTS', 'Choose your game'),
+const SizedBox(height: 12),
+SizedBox(
+height: 42,
+child: ListView(
+scrollDirection: Axis.horizontal,
+children: ['All', 'Cricket', 'Football', 'Tennis', 'Basketball'].map((c) {
+final selected = category == c;
+return Padding(
+padding: const EdgeInsets.only(right: 8),
+child: ChoiceChip(
+label: Text(c),
+selected: selected,
+onSelected: () => setState(() => category = c),
+selectedColor: neon,
+labelStyle: TextStyle(
+color: selected ? Colors.black : Colors.white70,
+fontWeight: FontWeight.bold,
+),
+backgroundColor: panel,
+side: BorderSide.none,
+),
+);
+}).toList(),
+),
+),
+const SizedBox(height: 22),
+_sectionTitle('LIVE NOW', '${live.length} matches'),
+const SizedBox(height: 12),
+if (live.isEmpty) _empty('No live matches right now'),
+...live.map(_matchCard),
+const SizedBox(height: 20),
+_sectionTitle('UPCOMING', '${upcoming.length} matches'),
+const SizedBox(height: 12),
+if (upcoming.isEmpty) _empty('No upcoming matches yet'),
+...upcoming.map(_matchCard),
+],
+);
+},
+),
+bottomNavigationBar: NavigationBar(
+backgroundColor: const Color(0xFF101510),
+indicatorColor: neon.withOpacity(.18),
+selectedIndex: tab,
+onDestinationSelected: (v) => setState(() => tab = v),
+destinations: const [
+NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home, color: neon), label: 'Home'),
+NavigationDestination(icon: Icon(Icons.favorite_border), selectedIcon: Icon(Icons.favorite, color: neon), label: 'Saved'),
+],
+),
+);
 }
 
-class PlayerScreen extends StatefulWidget {
-  const PlayerScreen({super.key});
+Widget _hero() => Container(
+padding: const EdgeInsets.all(20),
+decoration: BoxDecoration(
+borderRadius: BorderRadius.circular(22),
+gradient: const LinearGradient(
+colors: [Color(0xFF26351A), Color(0xFF111A0D), Color(0xFF111411)],
+begin: Alignment.topLeft,
+end: Alignment.bottomRight,
+),
+border: Border.all(color: neon.withOpacity(.25)),
+),
+child: const Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Text('THE WORLD OF SPORTS', style: TextStyle(color: neon, fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w900)),
+SizedBox(height: 9),
+Text('Every game.\nOne destination.', style: TextStyle(fontSize: 28, height: 1.08, fontWeight: FontWeight.w900)),
+SizedBox(height: 10),
+Text('Live scores, fixtures and authorised streams.', style: TextStyle(color: Colors.white70)),
+],
+),
+);
 
-  @override
-  State<PlayerScreen> createState() => _PlayerScreenState();
+Widget _sectionTitle(String title, String subtitle) => Row(
+mainAxisAlignment: MainAxisAlignment.spaceBetween,
+children: [
+Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900, letterSpacing: .8)),
+Text(subtitle, style: const TextStyle(color: neon, fontSize: 12)),
+],
+);
+
+Widget _empty(String text) => Container(
+padding: const EdgeInsets.all(18),
+margin: const EdgeInsets.only(bottom: 10),
+decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(16)),
+child: Text(text, style: const TextStyle(color: Colors.white60)),
+);
+
+Widget matchCard(MatchItem m) {
+final isLive = m.status.toLowerCase() == 'live';
+final saved = favorites.contains(m.id);
+return Container(
+margin: const EdgeInsets.only(bottom: 12),
+decoration: BoxDecoration(
+color: panel,
+borderRadius: BorderRadius.circular(18),
+border: Border.all(color: isLive ? neon.withOpacity(.25) : Colors.white10),
+),
+child: InkWell(
+borderRadius: BorderRadius.circular(18),
+onTap: m.streamUrl.isEmpty
+? null
+: () => Navigator.push(context, MaterialPageRoute(builder: () => PlayerPage(match: m))),
+child: Padding(
+padding: const EdgeInsets.all(15),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+Row(
+children: [
+_pill(m.sport.toUpperCase()),
+const Spacer(),
+if (isLive) _pill('● LIVE', green: true),
+IconButton(
+visualDensity: VisualDensity.compact,
+onPressed: () => setState(() {
+saved ? favorites.remove(m.id) : favorites.add(m.id);
+}),
+icon: Icon(saved ? Icons.favorite : Icons.favorite_border, color: saved ? neon : Colors.white54),
+),
+],
+),
+const SizedBox(height: 10),
+Text(m.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+const SizedBox(height: 8),
+Row(
+children: [
+Expanded(child: Text(m.teamA, style: const TextStyle(fontWeight: FontWeight.w700))),
+Text(m.score.isEmpty ? 'VS' : m.score, style: const TextStyle(color: neon, fontWeight: FontWeight.w900)),
+Expanded(child: Text(m.teamB, textAlign: TextAlign.end, style: const TextStyle(fontWeight: FontWeight.w700))),
+],
+),
+if (m.channel.isNotEmpty) ...[
+const SizedBox(height: 8),
+Text('Channel: ${m.channel}', style: const TextStyle(color: Colors.white54, fontSize: 12)),
+],
+if (m.streamUrl.isNotEmpty) ...[
+const SizedBox(height: 12),
+const Row(
+children: [
+Icon(Icons.play_circle_fill, color: neon, size: 19),
+SizedBox(width: 7),
+Text('WATCH STREAM', style: TextStyle(color: neon, fontWeight: FontWeight.w900, fontSize: 11, letterSpacing: 1)),
+],
+),
+],
+],
+),
+),
+),
+);
 }
 
-class _PlayerScreenState extends State<PlayerScreen> {
-  late VideoPlayerController controller;
-  bool loading = true;
-  String? error;
+Widget _pill(String text, {bool green = false}) => Container(
+padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+decoration: BoxDecoration(
+color: green ? neon.withOpacity(.14) : Colors.white10,
+borderRadius: BorderRadius.circular(30),
+),
+child: Text(text, style: TextStyle(color: green ? neon : Colors.white70, fontSize: 10, fontWeight: FontWeight.w900)),
+);
 
-  @override
-  void initState() {
-    super.initState();
+Future<void> openAdminLogin() async {
+await showDialog(
+context: context,
+builder: (context) => const AdminLoginDialog(),
+);
+if (!mounted) return;
+final user = FirebaseAuth.instance.currentUser;
+if (user != null) {
+final allowed = await isAdmin(user.uid);
+if (!mounted) return;
+if (allowed) {
+Navigator.push(context, MaterialPageRoute(builder: () => const AdminPage()));
+} else {
+await FirebaseAuth.instance.signOut();
+if (mounted) _message('এই অ্যাকাউন্টের Admin অনুমতি নেই।');
+}
+}
+}
 
-    controller = VideoPlayerController.networkUrl(
-      Uri.parse(
-        'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
-      ),
-    );
+Future<bool> isAdmin(String uid) async {
+final doc = await FirebaseFirestore.instance.collection('admins').doc(uid).get();
+return doc.exists && (doc.data()?['role']?.toString().toLowerCase() == 'admin');
+}
 
-    initializeVideo();
-  }
+void _message(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+}
 
-  Future<void> initializeVideo() async {
-    try {
-      await controller.initialize();
+class AdminLoginDialog extends StatefulWidget {
+const AdminLoginDialog({super.key});
+@override
+State<AdminLoginDialog> createState() => _AdminLoginDialogState();
+}
 
-      if (!mounted) return;
+class _AdminLoginDialogState extends State<AdminLoginDialog> {
+final email = TextEditingController();
+final password = TextEditingController();
+bool busy = false;
+String? error;
 
-      setState(() {
-        loading = false;
-      });
+@override
+void dispose() {
+email.dispose();
+password.dispose();
+super.dispose();
+}
 
-      await controller.play();
-    } catch (e) {
-      if (!mounted) return;
+Future<void> login() async {
+setState(() { busy = true; error = null; });
+try {
+await FirebaseAuth.instance.signInWithEmailAndPassword(
+email: email.text.trim(),
+password: password.text,
+);
+if (mounted) Navigator.pop(context);
+} on FirebaseAuthException catch (e) {
+setState(() => error = e.message ?? e.code);
+} catch (e) {
+setState(() => error = e.toString());
+} finally {
+if (mounted) setState(() => busy = false);
+}
+}
 
-      setState(() {
-        loading = false;
-        error = e.toString();
-      });
-    }
-  }
+@override
+Widget build(BuildContext context) => AlertDialog(
+backgroundColor: panel,
+title: const Text('Admin Login'),
+content: SizedBox(
+width: 360,
+child: Column(
+mainAxisSize: MainAxisSize.min,
+children: [
+TextField(controller: email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'Email')),
+const SizedBox(height: 12),
+TextField(controller: password, obscureText: true, decoration: const InputDecoration(labelText: 'Password')),
+if (error != null) Padding(padding: const EdgeInsets.only(top: 10), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
+],
+),
+),
+actions: [
+TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: const Text('Cancel')),
+ElevatedButton(onPressed: busy ? null : login, child: busy ? const CircularProgressIndicator() : const Text('Login')),
+],
+);
+}
 
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
+class AdminPage extends StatelessWidget {
+const AdminPage({super.key});
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: bg,
-      appBar: AppBar(
-        backgroundColor: bg,
-        title: const Text(
-          'GLOBAL SPORTS LIVE',
-          style: TextStyle(
-            fontSize: 15,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                decoration: BoxDecoration(
-                  color: panel,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: neon.withOpacity(0.25),
-                  ),
-                ),
-                padding: const EdgeInsets.all(10),
-                child: AspectRatio(
-                  aspectRatio: 16 / 9,
-                  child: loading
-                      ? const Center(
-                          child: CircularProgressIndicator(
-                            color: neon,
-                          ),
-                        )
-                      : error != null
-                          ? Center(
-                              child: Text(
-                                'Video could not be played.\n$error',
-                                textAlign: TextAlign.center,
-                                style: const TextStyle(
-                                  color: Colors.white70,
-                                  fontSize: 12,
-                                ),
-                              ),
-                            )
-                          : VideoPlayer(controller),
-                ),
-              ),
-              const SizedBox(height: 20),
-              if (!loading && error == null)
-                IconButton(
-                  iconSize: 52,
-                  color: neon,
-                  onPressed: () {
-                    setState(() {
-                      if (controller.value.isPlaying) {
-                        controller.pause();
-                      } else {
-                        controller.play();
-                      }
-                    });
-                  },
-                  icon: Icon(
-                    controller.value.isPlaying
-                        ? Icons.pause_circle_filled
-                        : Icons.play_circle_fill,
-                  ),
-                ),
-              const SizedBox(height: 10),
-              const Text(
-                'DEMO VIDEO PLAYER',
-                style: TextStyle(
-                  color: neon,
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 1.5,
-                ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'This is a test stream, not a live sports broadcast.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: muted,
-                  fontSize: 11,
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+@override
+Widget build(BuildContext context) => Scaffold(
+appBar: AppBar(
+title: const Text('ADMIN CONTROL', style: TextStyle(fontWeight: FontWeight.w900)),
+actions: [
+IconButton(
+tooltip: 'Sign out',
+onPressed: () async {
+await FirebaseAuth.instance.signOut();
+if (context.mounted) Navigator.pop(context);
+},
+icon: const Icon(Icons.logout, color: neon),
+),
+],
+),
+floatingActionButton: FloatingActionButton.extended(
+backgroundColor: neon,
+foregroundColor: Colors.black,
+onPressed: () => showMatchEditor(context),
+icon: const Icon(Icons.add),
+label: const Text('ADD MATCH'),
+),
+body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+stream: matchesRef.orderBy('startAt').snapshots(),
+builder: (context, snap) {
+if (snap.hasError) return Center(child: Text('Error: ${snap.error}'));
+if (!snap.hasData) return const Center(child: CircularProgressIndicator(color: neon));
+if (snap.data!.docs.isEmpty) return const Center(child: Text('No matches yet. Tap ADD MATCH.'));
+return ListView(
+padding: const EdgeInsets.all(16),
+children: snap.data!.docs.map((doc) {
+final m = MatchItem(doc.id, doc.data());
+return Card(
+color: panel,
+child: ListTile(
+title: Text(m.title, style: const TextStyle(fontWeight: FontWeight.bold)),
+subtitle: Text('${m.sport} • ${m.status} • ${m.teamA} vs ${m.teamB}'),
+trailing: PopupMenuButton<String>(
+onSelected: (v) {
+if (v == 'edit') showMatchEditor(context, item: m);
+if (v == 'delete') deleteMatch(context, m.id);
+},
+itemBuilder: (_) => const [
+PopupMenuItem(value: 'edit', child: Text('Edit')),
+PopupMenuItem(value: 'delete', child: Text('Delete')),
+],
+),
+),
+);
+}).toList(),
+);
+},
+),
+);
+}
+
+Future<void> deleteMatch(BuildContext context, String id) async {
+final ok = await showDialog<bool>(
+context: context,
+builder: (c) => AlertDialog(
+backgroundColor: panel,
+title: const Text('Delete match?'),
+content: const Text('This match will be removed from the app.'),
+actions: [
+TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Cancel')),
+ElevatedButton(onPressed: () => Navigator.pop(c, true), child: const Text('Delete')),
+],
+),
+);
+if (ok == true) {
+await matchesRef.doc(id).delete();
+if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Match deleted')));
+}
+}
+
+Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
+final title = TextEditingController(text: item?.title ?? '');
+final teamA = TextEditingController(text: item?.teamA == 'Team A' ? '' : item?.teamA ?? '');
+final teamB = TextEditingController(text: item?.teamB == 'Team B' ? '' : item?.teamB ?? '');
+final score = TextEditingController(text: item?.score ?? '');
+final channel = TextEditingController(text: item?.channel ?? '');
+final stream = TextEditingController(text: item?.streamUrl ?? '');
+final image = TextEditingController(text: item?.imageUrl ?? '');
+String sport = item?.sport ?? 'Cricket';
+String status = item?.status ?? 'Upcoming';
+DateTime startAt = (item?.data['startAt'] as Timestamp?)?.toDate() ?? DateTime.now().add(const Duration(hours: 1));
+bool saving = false;
+
+await showDialog(
+context: context,
+builder: (dialogContext) => StatefulBuilder(
+builder: (dialogContext, setLocal) => AlertDialog(
+backgroundColor: panel,
+title: Text(item == null ? 'Add match' : 'Edit match'),
+content: SizedBox(
+width: 420,
+child: SingleChildScrollView(
+child: Column(
+mainAxisSize: MainAxisSize.min,
+children: [
+TextField(controller: title, decoration: const InputDecoration(labelText: 'Match title')),
+const SizedBox(height: 9),
+TextField(controller: teamA, decoration: const InputDecoration(labelText: 'Team A')),
+const SizedBox(height: 9),
+TextField(controller: teamB, decoration: const InputDecoration(labelText: 'Team B')),
+const SizedBox(height: 9),
+TextField(controller: score, decoration: const InputDecoration(labelText: 'Score (optional)')),
+const SizedBox(height: 9),
+DropdownButtonFormField<String>(
+value: sport,
+decoration: const InputDecoration(labelText: 'Sport'),
+items: ['Cricket', 'Football', 'Tennis', 'Basketball', 'Other'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+onChanged: (v) => setLocal(() => sport = v ?? sport),
+),
+const SizedBox(height: 9),
+DropdownButtonFormField<String>(
+value: status,
+decoration: const InputDecoration(labelText: 'Status'),
+items: ['Upcoming', 'Live', 'Finished'].map((v) => DropdownMenuItem(value: v, child: Text(v))).toList(),
+onChanged: (v) => setLocal(() => status = v ?? status),
+),
+const SizedBox(height: 9),
+TextField(controller: channel, decoration: const InputDecoration(labelText: 'Channel name (optional)')),
+const SizedBox(height: 9),
+TextField(controller: stream, decoration: const InputDecoration(labelText: 'Authorised stream URL')),
+const SizedBox(height: 9),
+TextField(controller: image, decoration: const InputDecoration(labelText: 'Image URL (optional)')),
+const SizedBox(height: 12),
+OutlinedButton.icon(
+onPressed: () async {
+final d = await showDatePicker(
+context: dialogContext,
+initialDate: startAt,
+firstDate: DateTime(2024),
+lastDate: DateTime(2100),
+);
+if (d != null) setLocal(() => startAt = DateTime(d.year, d.month, d.day, startAt.hour, startAt.minute));
+},
+icon: const Icon(Icons.calendar_month),
+label: Text('Date: ${startAt.year}-${startAt.month.toString().padLeft(2, '0')}-${startAt.day.toString().padLeft(2, '0')}'),
+),
+const SizedBox(height: 5),
+Text('Time: ${startAt.hour.toString().padLeft(2, '0')}:${startAt.minute.toString().padLeft(2, '0')}', style: const TextStyle(color: Colors.white60)),
+],
+),
+),
+),
+actions: [
+TextButton(onPressed: saving ? null : () => Navigator.pop(dialogContext), child: const Text('Cancel')),
+ElevatedButton(
+onPressed: saving ? null : () async {
+if (title.text.trim().isEmpty || teamA.text.trim().isEmpty || teamB.text.trim().isEmpty) {
+ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Title and both teams are required')));
+return;
+}
+setLocal(() => saving = true);
+final data = <String, dynamic>{
+'title': title.text.trim(),
+'teamA': teamA.text.trim(),
+'teamB': teamB.text.trim(),
+'score': score.text.trim(),
+'sport': sport,
+'status': status,
+'channel': channel.text.trim(),
+'streamUrl': stream.text.trim(),
+'imageUrl': image.text.trim(),
+'startAt': Timestamp.fromDate(startAt),
+'updatedAt': FieldValue.serverTimestamp(),
+};
+try {
+if (item == null) {
+data['createdAt'] = FieldValue.serverTimestamp();
+await matchesRef.add(data);
+} else {
+await matchesRef.doc(item.id).update(data);
+}
+if (dialogContext.mounted) Navigator.pop(dialogContext);
+} catch (e) {
+setLocal(() => saving = false);
+if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Save failed: $e')));
+}
+},
+child: saving ? const CircularProgressIndicator() : const Text('SAVE'),
+),
+],
+),
+),
+);
+}
+
+class PlayerPage extends StatefulWidget {
+const PlayerPage({super.key, required this.match});
+final MatchItem match;
+@override
+State<PlayerPage> createState() => _PlayerPageState();
+}
+
+class _PlayerPageState extends State<PlayerPage> {
+VideoPlayerController? controller;
+String? error;
+
+@override
+void initState() {
+super.initState();
+_init();
+}
+
+Future<void> _init() async {
+try {
+final c = VideoPlayerController.networkUrl(Uri.parse(widget.match.streamUrl));
+controller = c;
+await c.initialize();
+await c.play();
+if (mounted) setState(() {});
+} catch (e) {
+if (mounted) setState(() => error = 'Stream could not be played. Check the URL and stream permission.');
+}
+}
+
+@override
+void dispose() {
+controller?.dispose();
+super.dispose();
+}
+
+@override
+Widget build(BuildContext context) => Scaffold(
+appBar: AppBar(title: Text(widget.match.title)),
+body: Padding(
+padding: const EdgeInsets.all(16),
+child: Column(
+crossAxisAlignment: CrossAxisAlignment.start,
+children: [
+AspectRatio(
+aspectRatio: 16 / 9,
+child: Container(
+color: Colors.black,
+alignment: Alignment.center,
+child: error != null
+? Padding(padding: const EdgeInsets.all(16), child: Text(error!, textAlign: TextAlign.center))
+: controller == null || !controller!.value.isInitialized
+? const CircularProgressIndicator(color: neon)
+: Stack(
+alignment: Alignment.bottomCenter,
+children: [
+VideoPlayer(controller!),
+VideoProgressIndicator(controller!, allowScrubbing: true),
+Center(
+child: IconButton.filled(
+onPressed: () => setState(() {
+controller!.value.isPlaying ? controller!.pause() : controller!.play();
+}),
+icon: Icon(controller!.value.isPlaying ? Icons.pause : Icons.play_arrow),
+),
+),
+],
+),
+),
+),
+const SizedBox(height: 18),
+Text(widget.match.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+const SizedBox(height: 8),
+Text('${widget.match.teamA}  ${widget.match.score.isEmpty ? 'vs' : widget.match.score}  ${widget.match.teamB}', style: const TextStyle(color: neon, fontWeight: FontWeight.bold)),
+const SizedBox(height: 10),
+const Text('Only use streams you own or are licensed to display.', style: TextStyle(color: Colors.white54, fontSize: 12)),
+],
+),
+),
+);
 }

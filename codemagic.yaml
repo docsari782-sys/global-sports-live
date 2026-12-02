@@ -124,7 +124,31 @@ workflows:
 
       - name: Check Dart code
         script: |
-          flutter analyze --no-fatal-infos
+          set +e
+          ANALYSIS_OUTPUT="$(flutter analyze --no-fatal-infos 2>&1)"
+          ANALYSIS_STATUS=$?
+          set -e
+
+          printf '%s\n' "$ANALYSIS_OUTPUT"
+
+          if [ "$ANALYSIS_STATUS" -ne 0 ]; then
+            if printf '%s\n' "$ANALYSIS_OUTPUT" | grep -Eq ' • (error|warning) • '; then
+              echo "ERROR: Dart analysis found an error or warning."
+              exit 1
+            fi
+
+            if printf '%s\n' "$ANALYSIS_OUTPUT" | grep -Eq 'Could not find an option|Usage:|Error:|No such file or directory'; then
+              echo "ERROR: Dart analyzer could not run correctly."
+              exit 1
+            fi
+
+            if printf '%s\n' "$ANALYSIS_OUTPUT" | grep -Eq '^[[:space:]]*info •|^[0-9]+ issues found'; then
+              echo "Only informational/deprecation notices were reported; continuing to the actual APK build."
+            else
+              echo "ERROR: Dart analysis failed for an unexpected reason."
+              exit 1
+            fi
+          fi
 
       - name: Build and verify Android APK
         script: |

@@ -165,6 +165,25 @@ class MatchItem {
   String get teamB => (data['teamB'] ?? 'Team B').toString();
   String get score => (data['score'] ?? '').toString();
   String get streamUrl => (data['streamUrl'] ?? '').toString();
+  List<Map<String, String>> get streamSources {
+    final raw = data['streamSources'];
+    final sources = <Map<String, String>>[];
+    if (raw is List) {
+      for (final item in raw) {
+        if (item is Map) {
+          final url = (item['url'] ?? '').toString().trim();
+          final provider = (item['provider'] ?? 'Provider').toString().trim();
+          if (url.isNotEmpty) {
+            sources.add({'provider': provider.isEmpty ? 'Provider' : provider, 'url': url});
+          }
+        }
+      }
+    }
+    if (sources.isEmpty && streamUrl.trim().isNotEmpty) {
+      sources.add({'provider': channel.trim().isEmpty ? 'Primary' : channel.trim(), 'url': streamUrl.trim()});
+    }
+    return sources;
+  }
   String get imageUrl => (data['imageUrl'] ?? '').toString();
   String get channel => (data['channel'] ?? '').toString();
 }
@@ -1428,7 +1447,11 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
   final teamB = TextEditingController(text: item?.teamB == 'Team B' ? '' : item?.teamB ?? '');
   final score = TextEditingController(text: item?.score ?? '');
   final channel = TextEditingController(text: item?.channel ?? '');
-  final stream = TextEditingController(text: item?.streamUrl ?? '');
+  final streamSourcesText = TextEditingController(
+    text: (item?.streamSources ?? const <Map<String, String>>[])
+        .map((source) => '${source['provider']} | ${source['url']}')
+        .join('\\n'),
+  );
   final image = TextEditingController(text: item?.imageUrl ?? '');
   String sport = item?.sport ?? 'Cricket';
   String status = item?.status ?? 'Upcoming';
@@ -1471,7 +1494,17 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
                 const SizedBox(height: 9),
                 TextField(controller: channel, decoration: const InputDecoration(labelText: 'Channel name (optional)')),
                 const SizedBox(height: 9),
-                TextField(controller: stream, decoration: const InputDecoration(labelText: 'Authorised stream URL')),
+                TextField(
+                  controller: streamSourcesText,
+                  minLines: 3,
+                  maxLines: 6,
+                  keyboardType: TextInputType.multiline,
+                  decoration: const InputDecoration(
+                    labelText: 'Stream links — one per line',
+                    hintText: 'Provider A | https://provider-a.example/live.m3u8\\nProvider B | https://provider-b.example/live.m3u8',
+                    helperText: 'প্রথম লিংক ব্যর্থ হলে পরের Provider-এর লিংক স্বয়ংক্রিয়ভাবে চেষ্টা হবে।',
+                  ),
+                ),
                 const SizedBox(height: 9),
                 TextField(controller: image, decoration: const InputDecoration(labelText: 'Image URL (optional)')),
                 const SizedBox(height: 12),
@@ -1518,6 +1551,20 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
                 return;
               }
               setLocal(() => saving = true);
+              final parsedSources = <Map<String, String>>[];
+              for (final rawLine in streamSourcesText.text.split(RegExp(r'\\r?\\n'))) {
+                final line = rawLine.trim();
+                if (line.isEmpty) continue;
+                final separator = line.indexOf('|');
+                final provider = separator >= 0 ? line.substring(0, separator).trim() : 'Provider ${parsedSources.length + 1}';
+                final url = separator >= 0 ? line.substring(separator + 1).trim() : line;
+                final uri = Uri.tryParse(url);
+                if (uri == null || !uri.hasScheme || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('ভুল Stream URL: $url')));
+                  return;
+                }
+                parsedSources.add({'provider': provider.isEmpty ? 'Provider ${parsedSources.length + 1}' : provider, 'url': url});
+              }
               final data = <String, dynamic>{
                 'title': title.text.trim(),
                 'teamA': teamA.text.trim(),
@@ -1526,7 +1573,8 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
                 'sport': sport,
                 'status': status,
                 'channel': channel.text.trim(),
-                'streamUrl': stream.text.trim(),
+                'streamUrl': parsedSources.isEmpty ? '' : parsedSources.first['url']!,
+                'streamSources': parsedSources,
                 'imageUrl': image.text.trim(),
                 'startAt': Timestamp.fromDate(startAt),
                 'updatedAt': FieldValue.serverTimestamp(),
@@ -1579,6 +1627,11 @@ class _PlayerPageState extends State<PlayerPage> {
   double volume = 1.0;
   bool _reportedPlayerError = false;
   bool _isPipMode = false;
+  bool _switchingSource = false;
+  int _sourceIndex = 0;
+  Timer? _bufferWatchdog;
+
+  List<Map<String, String>> get _sources => widget.match.streamSources;
 
   @override
   void initState() {
@@ -1621,19 +1674,12 @@ class _PlayerPageState extends State<PlayerPage> {
         );
       }
     } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Floating Player চালু করা যায়নি: $e')),
-        );
-      }
-    }
-  }
-
-  Future<void> _init() async {
+      if (mounted) {  Future<void> _init() async {
+    _bufferWatchdog?.cancel();
     final oldController = controller;
+    controller = null;
     if (oldController != null) {
       oldController.removeListener(_onControllerChanged);
-      controller = null;
       await oldController.dispose();
     }
     if (!mounted) return;
@@ -1641,44 +1687,99 @@ class _PlayerPageState extends State<PlayerPage> {
       isLoading = true;
       error = null;
       _reportedPlayerError = false;
+      _sourceIndex = 0;
+      _switchingSource = false;
     });
+    await _trySourceFrom(0);
+  }
 
-    VideoPlayerController? nextController;
-    try {
-      final uri = Uri.tryParse(widget.match.streamUrl.trim());
-      if (uri == null ||
-          !uri.hasScheme ||
-          (uri.scheme != 'http' && uri.scheme != 'https') ||
-          uri.host.isEmpty) {
-        throw const FormatException('Invalid stream URL. Use a valid HTTP or HTTPS stream link.');
-      }
-
-      nextController = VideoPlayerController.networkUrl(uri);
-      controller = nextController;
-      nextController.addListener(_onControllerChanged);
-      await nextController.initialize().timeout(
-        const Duration(seconds: 35),
-        onTimeout: () => throw TimeoutException('Stream connection timed out. Please try again.'),
-      );
-
-      if (!mounted || controller != nextController) {
-        nextController.removeListener(_onControllerChanged);
-        await nextController.dispose();
-        return;
-      }
-      await nextController.setVolume(volume);
-      await nextController.play();
-      if (mounted) setState(() => isLoading = false);
-    } catch (e) {
-      if (nextController != null) {
-        nextController.removeListener(_onControllerChanged);
-        if (identical(controller, nextController)) controller = null;
-        await nextController.dispose();
-      }
-      if (mounted) {
+  Future<void> _trySourceFrom(int startIndex) async {
+    final sources = _sources;
+    for (var index = startIndex; index < sources.length; index++) {
+      if (!mounted) return;
+      VideoPlayerController? candidate;
+      try {
+        final uri = Uri.tryParse(sources[index]['url']!.trim());
+        if (uri == null || !uri.hasScheme ||
+            (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+          throw const FormatException('Invalid stream URL');
+        }
+        candidate = VideoPlayerController.networkUrl(uri);
+        if (mounted) {
+          setState(() {
+            _sourceIndex = index;
+            _switchingSource = true;
+            error = null;
+            isLoading = true;
+          });
+        }
+        await candidate.initialize().timeout(const Duration(seconds: 18));
+        if (!mounted) {
+          await candidate.dispose();
+          return;
+        }
+        await candidate.setVolume(volume);
+        await candidate.play();
+        if (!mounted) {
+          await candidate.dispose();
+          return;
+        }
+        controller = candidate;
+        candidate.addListener(_onControllerChanged);
+        _reportedPlayerError = false;
+        _bufferWatchdog?.cancel();
         setState(() {
           isLoading = false;
-          error = e is TimeoutException
+          _switchingSource = false;
+          error = null;
+        });
+        return;
+      } catch (_) {
+        if (candidate != null) {
+          candidate.removeListener(_onControllerChanged);
+          if (identical(controller, candidate)) controller = null;
+          await candidate.dispose();
+        }
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      isLoading = false;
+      _switchingSource = false;
+      error = sources.isEmpty
+          ? 'এই ম্যাচের জন্য কোনো Stream Link দেওয়া হয়নি।'
+          : 'সব Provider-এর Stream Link চেষ্টা করা হয়েছে, কিন্তু কোনোটি চালু হয়নি।';
+    });
+  }
+
+  Future<void> _failoverToNextSource() async {
+    if (_switchingSource || !mounted) return;
+    final nextIndex = _sourceIndex + 1;
+    if (nextIndex >= _sources.length) {
+      setState(() {
+        isLoading = false;
+        error = 'সব Provider-এর Stream Link বন্ধ বা অনুপলব্ধ।';
+      });
+      return;
+    }
+    _switchingSource = true;
+    _bufferWatchdog?.cancel();
+    final failed = controller;
+    controller = null;
+    if (failed != null) {
+      failed.removeListener(_onControllerChanged);
+      await failed.dispose();
+    }
+    if (!mounted) return;
+    setState(() {
+      isLoading = true;
+      error = null;
+      _reportedPlayerError = false;
+    });
+    await _trySourceFrom(nextIndex);
+  }
+
+tion
               ? e.message
               : 'Stream চালু করা যায়নি। লিংক, ইন্টারনেট অথবা স্ট্রিমের অনুমতি পরীক্ষা করুন।';
         });
@@ -1688,12 +1789,23 @@ class _PlayerPageState extends State<PlayerPage> {
 
   void _onControllerChanged() {
     final c = controller;
-    if (!mounted || c == null || !c.value.hasError || _reportedPlayerError) return;
-    _reportedPlayerError = true;
-    setState(() {
-      isLoading = false;
-      error = c.value.errorDescription ?? 'ভিডিও চালাতে সমস্যা হয়েছে। আবার চেষ্টা করুন।';
-    });
+    if (!mounted || c == null || !c.value.isInitialized) return;
+    if (c.value.hasError && !_reportedPlayerError) {
+      _reportedPlayerError = true;
+      _failoverToNextSource();
+      return;
+    }
+    if (c.value.isBuffering) {
+      _bufferWatchdog ??= Timer(const Duration(seconds: 15), () {
+        final current = controller;
+        if (mounted && current != null && current.value.isBuffering) {
+          _failoverToNextSource();
+        }
+      });
+    } else {
+      _bufferWatchdog?.cancel();
+      _bufferWatchdog = null;
+    }
   }
 
   Future<void> _setVolume(double value) async {
@@ -1743,6 +1855,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    _bufferWatchdog?.cancel();
     pipChannel.setMethodCallHandler(null);
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
@@ -1788,8 +1901,8 @@ class _PlayerPageState extends State<PlayerPage> {
                   ],
                 ),
               )
-            else if (isLoading || (ready && c.value.isBuffering))
-              const Center(child: CircularProgressIndicator(color: neon)),
+            // No spinner or loading message is shown while switching providers or buffering.
+
             if (ready && error == null) ...[
               Positioned(
                 left: 10,

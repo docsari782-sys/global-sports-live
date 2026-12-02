@@ -1,6 +1,6 @@
 
-
 import 'package:flutter/material.dart';
+import 'package:video_player/video_player.dart';
 
 void main() {
   runApp(const GlobalSportsLive());
@@ -33,10 +33,7 @@ class HomeScreen extends StatelessWidget {
         backgroundColor: const Color(0xFF17232D),
         title: const Text(
           'GLOBAL SPORTS LIVE',
-          style: TextStyle(
-            fontSize: 18,
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
         ),
         leading: const Icon(Icons.menu),
         actions: const [
@@ -93,13 +90,23 @@ class HomeScreen extends StatelessWidget {
             style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
-          const MatchCard(
-            tournament: 'INTERNATIONAL CRICKET',
-            team1: 'BANGLADESH',
-            team2: 'INDIA',
-            status: 'DEMO MATCH',
-            time: 'Coming Soon',
+
+          MatchCard(
+            tournament: 'VIDEO PLAYER TEST',
+            team1: 'TEST STREAM',
+            team2: 'HLS VIDEO',
+            status: 'TAP TO PLAY',
+            time: 'Demo Video',
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const PlayerScreen(),
+                ),
+              );
+            },
           ),
+
           const MatchCard(
             tournament: 'INTERNATIONAL FOOTBALL',
             team1: 'BRAZIL',
@@ -160,6 +167,7 @@ class MatchCard extends StatelessWidget {
   final String team2;
   final String status;
   final String time;
+  final VoidCallback? onTap;
 
   const MatchCard({
     super.key,
@@ -168,6 +176,7 @@ class MatchCard extends StatelessWidget {
     required this.team2,
     required this.status,
     required this.time,
+    this.onTap,
   });
 
   @override
@@ -178,36 +187,160 @@ class MatchCard extends StatelessWidget {
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
       ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              tournament,
-              style: const TextStyle(
-                color: Colors.white70,
-                fontSize: 11,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                tournament,
+                style: const TextStyle(color: Colors.white70, fontSize: 11),
               ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(team1, style: const TextStyle(fontWeight: FontWeight.bold)),
-                const Text('VS', style: TextStyle(color: Colors.white54)),
-                Text(team2, style: const TextStyle(fontWeight: FontWeight.bold)),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                Text(status, style: const TextStyle(color: Color(0xFF00C853))),
-                Text(time, style: const TextStyle(color: Colors.white70)),
-              ],
-            ),
-          ],
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(team1,
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  const Text('VS', style: TextStyle(color: Colors.white54)),
+                  Text(team2,
+                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(status,
+                      style: const TextStyle(color: Color(0xFF00C853))),
+                  Text(time, style: const TextStyle(color: Colors.white70)),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class PlayerScreen extends StatefulWidget {
+  const PlayerScreen({super.key});
+
+  @override
+  State<PlayerScreen> createState() => _PlayerScreenState();
+}
+
+class _PlayerScreenState extends State<PlayerScreen> {
+  late VideoPlayerController _controller;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = VideoPlayerController.networkUrl(
+      Uri.parse(
+        'https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8',
+      ),
+    );
+    _initializePlayer();
+  }
+
+  Future<void> _initializePlayer() async {
+    try {
+      await _controller.initialize();
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+      });
+      await _controller.play();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = e.toString();
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF17232D),
+        title: const Text('VIDEO PLAYER TEST'),
+      ),
+      body: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (_loading)
+                const CircularProgressIndicator(
+                  color: Color(0xFF00C853),
+                )
+              else if (_error != null)
+                Column(
+                  children: [
+                    const Icon(Icons.error_outline,
+                        color: Colors.red, size: 45),
+                    const SizedBox(height: 12),
+                    const Text('ভিডিও চালু করা যায়নি।'),
+                    const SizedBox(height: 8),
+                    Text(
+                      _error!,
+                      style: const TextStyle(color: Colors.white70),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                )
+              else if (_controller.value.isInitialized)
+                Column(
+                  children: [
+                    AspectRatio(
+                      aspectRatio: _controller.value.aspectRatio,
+                      child: VideoPlayer(_controller),
+                    ),
+                    const SizedBox(height: 16),
+                    IconButton(
+                      iconSize: 48,
+                      color: const Color(0xFF00C853),
+                      icon: Icon(
+                        _controller.value.isPlaying
+                            ? Icons.pause_circle
+                            : Icons.play_circle,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          if (_controller.value.isPlaying) {
+                            _controller.pause();
+                          } else {
+                            _controller.play();
+                          }
+                        });
+                      },
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 20),
+              const Text(
+                'এটি একটি পরীক্ষামূলক ভিডিও স্ট্রিম, আসল খেলা নয়।',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70),
+              ),
+            ],
+          ),
         ),
       ),
     );

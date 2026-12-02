@@ -1005,7 +1005,15 @@ class _HomePageState extends State<HomePage> {
         ? ''
         : '${startAt.day.toString().padLeft(2, '0')}/${startAt.month.toString().padLeft(2, '0')}/${startAt.year}';
     final finishedValue = m.data['finishedAt'];
-    final timerEnd = m.status.toLowerCase() == 'finished' && finishedValue is Timestamp ? finishedValue.toDate().toLocal() : _clockNow;
+    final updatedValue = m.data['updatedAt'];
+    final isFinished = m.status.toLowerCase() == 'finished';
+    final timerEnd = isFinished
+        ? (finishedValue is Timestamp
+            ? finishedValue.toDate().toLocal()
+            : updatedValue is Timestamp
+                ? updatedValue.toDate().toLocal()
+                : startAt ?? _clockNow)
+        : _clockNow;
     final elapsed = startAt == null ? Duration.zero : timerEnd.difference(startAt);
     final liveElapsed = elapsed.isNegative ? Duration.zero : elapsed;
     final elapsedLabel = '${liveElapsed.inHours.toString().padLeft(2, '0')}:${(liveElapsed.inMinutes % 60).toString().padLeft(2, '0')}:${(liveElapsed.inSeconds % 60).toString().padLeft(2, '0')}';

@@ -521,6 +521,7 @@ class _HomePageState extends State<HomePage> {
 
   Widget _matchCard(MatchItem m) {
     final isLive = m.status.toLowerCase() == 'live';
+    final isUpcoming = m.status.toLowerCase() == 'upcoming';
     final startValue = m.data['startAt'];
     final startAt = startValue is Timestamp ? startValue.toDate().toLocal() : null;
     final remaining = startAt == null ? Duration.zero : startAt.difference(_clockNow);
@@ -529,6 +530,9 @@ class _HomePageState extends State<HomePage> {
     final dateLabel = startAt == null
         ? ''
         : '${startAt.day.toString().padLeft(2, '0')}/${startAt.month.toString().padLeft(2, '0')}/${startAt.year}';
+    final countdown = remaining.isNegative
+        ? 'Starting now'
+        : 'Starts in ${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}';
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
@@ -568,49 +572,67 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  _teamBadge(m.teamA),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text(m.teamA, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
-                  SizedBox(
-                    width: 74,
+                  Expanded(
                     child: Column(
                       children: [
-                        if (isLive) const LiveIndicator() else Text(
-                          m.score.isEmpty ? 'VS' : m.score,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(color: neon, fontWeight: FontWeight.w900, fontSize: 13),
-                        ),
-                        if (isLive && m.score.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(m.score, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                        _teamBadge(m.teamA),
+                        const SizedBox(height: 6),
+                        Text(m.teamA, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    width: 124,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (isLive) ...[
+                          const LiveIndicator(),
+                          if (m.score.isNotEmpty) ...[
+                            const SizedBox(height: 5),
+                            Text(m.score, textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                          ],
+                        ] else if (isUpcoming && startAt != null) ...[
+                          Text(timeLabel, textAlign: TextAlign.center,
+                            style: const TextStyle(color: Color(0xFF55C9FF), fontSize: 18, fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 2),
+                          Text(dateLabel, textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                          const SizedBox(height: 7),
+                          Text(countdown, textAlign: TextAlign.center,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                        ] else ...[
+                          Text(m.score.isEmpty ? 'VS' : m.score, textAlign: TextAlign.center,
+                            style: const TextStyle(color: neon, fontWeight: FontWeight.w900, fontSize: 13)),
+                          if (startAt != null) ...[
+                            const SizedBox(height: 3),
+                            Text(timeLabel, style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                            Text(dateLabel, style: const TextStyle(color: Colors.white38, fontSize: 10)),
+                          ],
                         ],
                       ],
                     ),
                   ),
-                  Expanded(child: Text(m.teamB, textAlign: TextAlign.end, maxLines: 2, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14))),
-                  const SizedBox(width: 8),
-                  _teamBadge(m.teamB),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _teamBadge(m.teamB),
+                        const SizedBox(height: 6),
+                        Text(m.teamB, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                      ],
+                    ),
+                  ),
                 ],
               ),
-              if (!isLive && m.status.toLowerCase() == 'upcoming' && startAt != null) ...[
-                const SizedBox(height: 8),
-                Text(timeLabel, style: const TextStyle(color: Color(0xFF55C9FF), fontSize: 18, fontWeight: FontWeight.w900)),
-                Text(dateLabel, style: const TextStyle(color: Colors.white60, fontSize: 12)),
-                const SizedBox(height: 7),
-                Text(
-                  remaining.isNegative
-                      ? 'Starting now'
-                      : 'Starts in ${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}',
-                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14),
-                ),
-              ],
               if (m.channel.isNotEmpty) ...[
-                const SizedBox(height: 6),
+                const SizedBox(height: 7),
                 Text('Channel: ${m.channel}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
               ],
               if (m.streamUrl.isNotEmpty) ...[

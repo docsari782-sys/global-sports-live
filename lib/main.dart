@@ -606,7 +606,11 @@ class _HomePageState extends State<HomePage> {
                           }),
                           _drawerItem(Icons.picture_in_picture_alt, 'Floating Player', () {
                             setState(() => _menuOpen = false);
-                            _message('Floating Player-এর Android PiP সুবিধা এখনো তৈরি করা হচ্ছে।');
+                            _message('ভিডিও চালুর পর প্লেয়ারের Picture-in-Picture আইকন চাপুন।');
+                          }),
+                          _drawerItem(Icons.grid_view_rounded, 'Multi-view (up to 4)', () {
+                            setState(() => _menuOpen = false);
+                            Navigator.push(context, MaterialPageRoute(builder: (_) => const MultiViewPage()));
                           }),
                           const Padding(
                             padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
@@ -948,6 +952,181 @@ class _HomePageState extends State<HomePage> {
   }
 
   void _message(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
+}
+
+class MultiViewPage extends StatelessWidget {
+  const MultiViewPage({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Multi-view')),
+      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+        stream: matchesRef.where('status', isEqualTo: 'Live').snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Center(child: Text('লাইভ ম্যাচ লোড করা যায়নি।'));
+          }
+          if (!snapshot.hasData) {
+            return const Center(child: CircularProgressIndicator(color: neon));
+          }
+          final liveMatches = snapshot.data!.docs
+              .map((doc) => MatchItem(doc.id, doc.data()))
+              .where((match) => match.streamUrl.trim().isNotEmpty)
+              .take(4)
+              .toList();
+          if (liveMatches.isEmpty) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(24),
+                child: Text('এখন কোনো চালু লাইভ স্ট্রিম নেই। Admin Panel থেকে Live ম্যাচ ও অনুমোদিত Stream URL যোগ করুন।', textAlign: TextAlign.center),
+              ),
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+                child: Text('একসঙ্গে সর্বোচ্চ ${liveMatches.length}টি লাইভ স্ট্রিম', style: const TextStyle(color: neon, fontWeight: FontWeight.w800)),
+              ),
+              Expanded(
+                child: GridView.builder(
+                  padding: const EdgeInsets.all(8),
+                  itemCount: liveMatches.length,
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 8,
+                    mainAxisSpacing: 8,
+                    childAspectRatio: 1.12,
+                  ),
+                  itemBuilder: (context, index) => MultiViewTile(match: liveMatches[index]),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class MultiViewTile extends StatefulWidget {
+  const MultiViewTile({super.key, required this.match});
+  final MatchItem match;
+
+  @override
+  State<MultiViewTile> createState() => _MultiViewTileState();
+}
+
+class _MultiViewTileState extends State<MultiViewTile> {
+  VideoPlayerController? _controller;
+  String? _error;
+  bool _muted = true;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _initialize();
+  }
+
+  Future<void> _initialize() async {
+    try {
+      final uri = Uri.tryParse(widget.match.streamUrl.trim());
+      if (uri == null || !uri.hasScheme || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+        throw const FormatException('Invalid stream URL');
+      }
+      final player = VideoPlayerController.networkUrl(uri);
+      _controller = player;
+      await player.initialize().timeout(const Duration(seconds: 30));
+      if (!mounted || _controller != player) {
+        await player.dispose();
+        return;
+      }
+      await player.setVolume(0);
+      await player.play();
+      if (mounted) setState(() => _loading = false);
+    } catch (error) {
+      if (mounted) setState(() { _loading = false; _error = 'এই স্ট্রিমটি চালু করা যায়নি।'; });
+    }
+  }
+
+  Future<void> _toggleMute() async {
+    final player = _controller;
+    if (player == null || !player.value.isInitialized) return;
+    final nextMuted = !_muted;
+    try {
+      await player.setVolume(nextMuted ? 0 : 1);
+      if (mounted) setState(() => _muted = nextMuted);
+    } catch (_) {
+      if (mounted) setState(() => _error = 'সাউন্ড পরিবর্তন করা যায়নি।');
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final player = _controller;
+    final ready = player != null && player.value.isInitialized;
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.black,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: liveRed.withOpacity(.65)),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          Expanded(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (ready)
+                  Center(child: AspectRatio(aspectRatio: player.value.aspectRatio, child: VideoPlayer(player)))
+                else
+                  const ColoredBox(color: Colors.black),
+                if (_loading)
+                  const Center(child: CircularProgressIndicator(color: neon, strokeWidth: 2)),
+                if (_error != null)
+                  Center(child: Padding(padding: const EdgeInsets.all(8), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)))),
+                Positioned(
+                  top: 3,
+                  right: 3,
+                  child: IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: _toggleMute,
+                    icon: Icon(_muted ? Icons.volume_off : Icons.volume_up, color: Colors.white, size: 18),
+                    style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                  ),
+                ),
+                const Positioned(
+                  top: 7,
+                  left: 7,
+                  child: Row(children: [
+                    Icon(Icons.circle, color: liveRed, size: 8),
+                    SizedBox(width: 4),
+                    Text('LIVE', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900)),
+                  ]),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 6),
+            color: const Color(0xFF172638),
+            child: Text('${widget.match.teamA} vs ${widget.match.teamB}', maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class AdminLoginDialog extends StatefulWidget {

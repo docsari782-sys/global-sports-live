@@ -596,6 +596,7 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: _menuOpen ? null : AppBar(
+        toolbarHeight: 50,
         leading: IconButton(
           tooltip: 'Open menu',
           onPressed: () => setState(() => _menuOpen = !_menuOpen),
@@ -603,7 +604,9 @@ class _HomePageState extends State<HomePage> {
         ),
         title: GestureDetector(
           onLongPress: _openAdminLogin,
-          child: const Row(
+          child: const FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(Icons.sports_soccer, color: neon, size: 25),
@@ -612,6 +615,7 @@ class _HomePageState extends State<HomePage> {
               SizedBox(width: 4),
               Text('LIVE', style: TextStyle(color: neon, fontWeight: FontWeight.w900)),
             ],
+          ),
           ),
         ),
         actions: [
@@ -872,7 +876,7 @@ class _HomePageState extends State<HomePage> {
                           }),
                           _drawerItem(Icons.system_update_alt, 'Update App', () {
                             setState(() => _menuOpen = false);
-                            _message('নতুন APK-এর বৈধ ডাউনলোড লিংক এখনো সেট করা হয়নি।');
+                            _openAdminUrl('updateUrl', 'Update');
                           }),
                           _drawerItem(Icons.info_outline, 'About Us', () {
                             setState(() => _menuOpen = false);
@@ -1006,7 +1010,7 @@ class _HomePageState extends State<HomePage> {
         ? 'Starting now'
         : 'Starts in ${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}';
     return Container(
-      margin: const EdgeInsets.only(bottom: 7),
+      margin: const EdgeInsets.only(bottom: 5),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [Color(0xFF1B2A3B), Color(0xFF111D2B)],
@@ -1025,7 +1029,7 @@ class _HomePageState extends State<HomePage> {
             ? null
             : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerPage(match: m))),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 7, 8, 8),
+          padding: const EdgeInsets.fromLTRB(6, 5, 6, 6),
           child: Column(
             children: [
               Row(
@@ -1052,14 +1056,14 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       children: [
                         _teamBadge(m.teamA, logoUrl: m.teamALogoUrl),
-                        const SizedBox(height: 6),
-                        Text(m.teamA, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        const SizedBox(height: 3),
+                        Text(m.teamA, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                       ],
                     ),
                   ),
                   SizedBox(
-                    width: 124,
+                    width: 94,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -1095,9 +1099,9 @@ class _HomePageState extends State<HomePage> {
                     child: Column(
                       children: [
                         _teamBadge(m.teamB, logoUrl: m.teamBLogoUrl),
-                        const SizedBox(height: 6),
-                        Text(m.teamB, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+                        const SizedBox(height: 3),
+                        Text(m.teamB, textAlign: TextAlign.center, maxLines: 1, overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 11)),
                       ],
                     ),
                   ),
@@ -1115,18 +1119,7 @@ class _HomePageState extends State<HomePage> {
                     style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
                 ),
               ],
-              if (m.channel.isNotEmpty) ...[
-                const SizedBox(height: 7),
-                Text('Channel: ${m.channel}', style: const TextStyle(color: Colors.white54, fontSize: 11)),
-              ],
-              if (m.streamUrl.isNotEmpty) ...[
-                const SizedBox(height: 7),
-                const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(Icons.play_circle_fill, color: neon, size: 16),
-                  SizedBox(width: 5),
-                  Text('WATCH STREAM', style: TextStyle(color: neon, fontWeight: FontWeight.w900, fontSize: 10, letterSpacing: .8)),
-                ]),
-              ],
+
             ],
           ),
         ),
@@ -2195,6 +2188,7 @@ class _PlayerPageState extends State<PlayerPage> {
   double volume = 1.0;
   bool _reportedPlayerError = false;
   bool _isPipMode = false;
+  bool _fillScreen = true;
   bool _switchingSource = false;
   int _sourceIndex = 0;
   Timer? _bufferWatchdog;
@@ -2463,117 +2457,105 @@ class _PlayerPageState extends State<PlayerPage> {
   Widget _videoView() {
     final c = controller;
     final ready = c != null && c.value.isInitialized;
+    final videoWidth = ready ? c.value.size.width : 16.0;
+    final videoHeight = ready ? c.value.size.height : 9.0;
+    final content = Stack(
+      fit: StackFit.expand,
+      children: [
+        if (ready)
+          ClipRect(
+            child: FittedBox(
+              fit: isFullscreen && _fillScreen ? BoxFit.cover : BoxFit.contain,
+              child: SizedBox(width: videoWidth, height: videoHeight, child: VideoPlayer(c)),
+            ),
+          )
+        else
+          const SizedBox.expand(),
+        if (error != null)
+          Container(
+            color: Colors.black87,
+            padding: const EdgeInsets.all(18),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.error_outline, color: Colors.orangeAccent, size: 34),
+                const SizedBox(height: 9),
+                Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                const SizedBox(height: 12),
+                ElevatedButton.icon(onPressed: isLoading ? null : _init, icon: const Icon(Icons.refresh), label: const Text('আবার চেষ্টা করুন')),
+              ],
+            ),
+          ),
+        if (ready && error == null) ...[
+          Positioned(
+            left: 10, right: 10, bottom: 12,
+            child: Row(children: [
+              IconButton(
+                tooltip: volume == 0 ? 'Unmute' : 'Mute',
+                visualDensity: VisualDensity.compact,
+                onPressed: () => _setVolume(volume == 0 ? 1 : 0),
+                icon: Icon(volume == 0 ? Icons.volume_off : Icons.volume_up, color: Colors.white),
+              ),
+              Expanded(child: Slider(value: volume, min: 0, max: 1, onChanged: _setVolume, activeColor: neon, inactiveColor: Colors.white30)),
+            ]),
+          ),
+          Positioned(left: 0, right: 0, bottom: 0, child: VideoProgressIndicator(c, allowScrubbing: true)),
+          Center(child: IconButton.filled(onPressed: _togglePlayback, icon: Icon(c.value.isPlaying ? Icons.pause : Icons.play_arrow))),
+        ],
+        Positioned(
+          top: 8, left: 8,
+          child: IconButton.filled(
+            tooltip: 'Floating Player',
+            style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+            onPressed: _enterPictureInPicture,
+            icon: const Icon(Icons.picture_in_picture_alt),
+          ),
+        ),
+        if (isFullscreen)
+          Positioned(
+            top: 8, right: 100,
+            child: IconButton.filled(
+              tooltip: _fillScreen ? 'Fit video (show full frame)' : 'Fill screen (crop edges)',
+              style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+              onPressed: () => setState(() => _fillScreen = !_fillScreen),
+              icon: Icon(_fillScreen ? Icons.fit_screen : Icons.crop_free),
+            ),
+          ),
+        Positioned(
+          top: 8, right: 54,
+          child: IconButton.filled(
+            tooltip: 'Multi-view',
+            style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+            onPressed: _openMultiView,
+            icon: const Icon(Icons.grid_view_rounded),
+          ),
+        ),
+        Positioned(
+          top: 8, right: 8,
+          child: IconButton.filled(
+            tooltip: isFullscreen ? 'Exit full screen' : 'Full screen',
+            style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+            onPressed: _toggleFullscreen,
+            icon: Icon(isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+          ),
+        ),
+      ],
+    );
+    if (isFullscreen || _isPipMode) {
+      return SizedBox.expand(child: ColoredBox(color: Colors.black, child: content));
+    }
     return AspectRatio(
       aspectRatio: ready ? c.value.aspectRatio : 16 / 9,
-      child: Container(
-        color: Colors.black,
-        alignment: Alignment.center,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (ready) Center(child: VideoPlayer(c)) else const SizedBox.expand(),
-            if (error != null)
-              Container(
-                color: Colors.black87,
-                padding: const EdgeInsets.all(18),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    const Icon(Icons.error_outline, color: Colors.orangeAccent, size: 34),
-                    const SizedBox(height: 9),
-                    Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
-                    const SizedBox(height: 12),
-                    ElevatedButton.icon(
-                      onPressed: isLoading ? null : _init,
-                      icon: const Icon(Icons.refresh),
-                      label: const Text('আবার চেষ্টা করুন'),
-                    ),
-                  ],
-                ),
-              ),
-            // Keep the screen visually clean while trying providers or buffering.
-            if (ready && error == null) ...[
-              Positioned(
-                left: 10,
-                right: 10,
-                bottom: 12,
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: volume == 0 ? 'Unmute' : 'Mute',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: () => _setVolume(volume == 0 ? 1 : 0),
-                      icon: Icon(volume == 0 ? Icons.volume_off : Icons.volume_up, color: Colors.white),
-                    ),
-                    Expanded(
-                      child: Slider(
-                        value: volume,
-                        min: 0,
-                        max: 1,
-                        onChanged: _setVolume,
-                        activeColor: neon,
-                        inactiveColor: Colors.white30,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                child: VideoProgressIndicator(c, allowScrubbing: true),
-              ),
-              Center(
-                child: IconButton.filled(
-                  onPressed: _togglePlayback,
-                  icon: Icon(c.value.isPlaying ? Icons.pause : Icons.play_arrow),
-                ),
-              ),
-            ],
-            Positioned(
-              top: 8,
-              left: 8,
-              child: IconButton.filled(
-                tooltip: 'Floating Player',
-                style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
-                onPressed: _enterPictureInPicture,
-                icon: const Icon(Icons.picture_in_picture_alt),
-              ),
-            ),
-            Positioned(
-              top: 8,
-              right: 54,
-              child: IconButton.filled(
-                tooltip: 'Multi-view',
-                style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
-                onPressed: _openMultiView,
-                icon: const Icon(Icons.grid_view_rounded),
-              ),
-            ),
-            Positioned(
-              top: 8,
-              right: 8,
-              child: IconButton.filled(
-                tooltip: isFullscreen ? 'Exit full screen' : 'Full screen',
-                style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
-                onPressed: _toggleFullscreen,
-                icon: Icon(isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
-              ),
-            ),
-          ],
-        ),
-      ),
+      child: ColoredBox(color: Colors.black, child: content),
     );
   }
-
   @override
   Widget build(BuildContext context) {
     if (_isPipMode) {
-      return Scaffold(backgroundColor: Colors.black, body: Center(child: _videoView()));
+      return Scaffold(backgroundColor: Colors.black, body: SizedBox.expand(child: _videoView()));
     }
     if (isFullscreen) {
-      return Scaffold(backgroundColor: Colors.black, body: Center(child: _videoView()));
+      return Scaffold(backgroundColor: Colors.black, body: SizedBox.expand(child: _videoView()));
     }
     return Scaffold(
       appBar: AppBar(title: Text(widget.match.title)),

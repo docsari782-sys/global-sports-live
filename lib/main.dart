@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -889,6 +890,7 @@ class PlayerPage extends StatefulWidget {
 class _PlayerPageState extends State<PlayerPage> {
   VideoPlayerController? controller;
   String? error;
+  bool isFullscreen = false;
 
   @override
   void initState() {
@@ -908,54 +910,99 @@ class _PlayerPageState extends State<PlayerPage> {
     }
   }
 
+  Future<void> _toggleFullscreen() async {
+    if (isFullscreen) {
+      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    } else {
+      await SystemChrome.setPreferredOrientations(const [
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    }
+    if (mounted) setState(() => isFullscreen = !isFullscreen);
+  }
+
   @override
   void dispose() {
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     controller?.dispose();
     super.dispose();
   }
 
+  Widget _videoView() {
+    final c = controller;
+    return AspectRatio(
+      aspectRatio: c != null && c.value.isInitialized ? c.value.aspectRatio : 16 / 9,
+      child: Container(
+        color: Colors.black,
+        alignment: Alignment.center,
+        child: error != null
+            ? Padding(padding: const EdgeInsets.all(16), child: Text(error!, textAlign: TextAlign.center))
+            : c == null || !c.value.isInitialized
+                ? const CircularProgressIndicator(color: neon)
+                : Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Center(child: VideoPlayer(c)),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: VideoProgressIndicator(c, allowScrubbing: true),
+                      ),
+                      Center(
+                        child: IconButton.filled(
+                          onPressed: () => setState(() {
+                            c.value.isPlaying ? c.pause() : c.play();
+                          }),
+                          icon: Icon(c.value.isPlaying ? Icons.pause : Icons.play_arrow),
+                        ),
+                      ),
+                      Positioned(
+                        top: 8,
+                        right: 8,
+                        child: IconButton.filled(
+                          tooltip: isFullscreen ? 'Exit full screen' : 'Full screen',
+                          style: IconButton.styleFrom(
+                            backgroundColor: Colors.black54,
+                            foregroundColor: Colors.white,
+                          ),
+                          onPressed: _toggleFullscreen,
+                          icon: Icon(isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+                        ),
+                      ),
+                    ],
+                  ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(widget.match.title)),
-        body: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              AspectRatio(
-                aspectRatio: 16 / 9,
-                child: Container(
-                  color: Colors.black,
-                  alignment: Alignment.center,
-                  child: error != null
-                      ? Padding(padding: const EdgeInsets.all(16), child: Text(error!, textAlign: TextAlign.center))
-                      : controller == null || !controller!.value.isInitialized
-                          ? const CircularProgressIndicator(color: neon)
-                          : Stack(
-                              alignment: Alignment.bottomCenter,
-                              children: [
-                                VideoPlayer(controller!),
-                                VideoProgressIndicator(controller!, allowScrubbing: true),
-                                Center(
-                                  child: IconButton.filled(
-                                    onPressed: () => setState(() {
-                                      controller!.value.isPlaying ? controller!.pause() : controller!.play();
-                                    }),
-                                    icon: Icon(controller!.value.isPlaying ? Icons.pause : Icons.play_arrow),
-                                  ),
-                                ),
-                              ],
-                            ),
-                ),
-              ),
-              const SizedBox(height: 18),
-              Text(widget.match.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
-              const SizedBox(height: 8),
-              Text('${widget.match.teamA}  ${widget.match.score.isEmpty ? 'vs' : widget.match.score}  ${widget.match.teamB}', style: const TextStyle(color: neon, fontWeight: FontWeight.bold)),
-              const SizedBox(height: 10),
-              const Text('Only use streams you own or are licensed to display.', style: TextStyle(color: Colors.white54, fontSize: 12)),
-            ],
-          ),
-        ),
+  Widget build(BuildContext context) {
+    if (isFullscreen) {
+      return Scaffold(
+        backgroundColor: Colors.black,
+        body: Center(child: _videoView()),
       );
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.match.title)),
+      body: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _videoView(),
+            const SizedBox(height: 18),
+            Text(widget.match.title, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 8),
+            Text('${widget.match.teamA}  ${widget.match.score.isEmpty ? 'vs' : widget.match.score}  ${widget.match.teamB}', style: const TextStyle(color: neon, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 10),
+            const Text('Only use streams you own or are licensed to display.', style: TextStyle(color: Colors.white54, fontSize: 12)),
+          ],
+        ),
+      ),
+    );
+  }
 }

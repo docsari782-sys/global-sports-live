@@ -1010,6 +1010,11 @@ class _MultiViewTileState extends State<MultiViewTile> {
   String? _error;
   bool _muted = true;
   bool _loading = true;
+  bool _switching = false;
+  int _sourceIndex = 0;
+  Timer? _bufferWatchdog;
+
+  List<Map<String, String>> get _sources => widget.match.streamSources;
 
   @override
   void initState() {
@@ -1018,24 +1023,98 @@ class _MultiViewTileState extends State<MultiViewTile> {
   }
 
   Future<void> _initialize() async {
-    try {
-      final uri = Uri.tryParse(widget.match.streamUrl.trim());
-      if (uri == null || !uri.hasScheme || (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
-        throw const FormatException('Invalid stream URL');
-      }
-      final player = VideoPlayerController.networkUrl(uri);
-      _controller = player;
-      await player.initialize().timeout(const Duration(seconds: 30));
-      if (!mounted || _controller != player) {
-        await player.dispose();
+    _bufferWatchdog?.cancel();
+    final old = _controller;
+    _controller = null;
+    old?.removeListener(_onPlayerChanged);
+    await old?.dispose();
+    if (!mounted) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _sourceIndex = 0;
+      _switching = false;
+    });
+    await _trySourceFrom(0);
+  }
+
+  Future<void> _trySourceFrom(int start) async {
+    final sources = _sources;
+    for (var index = start; index < sources.length; index++) {
+      if (!mounted) return;
+      VideoPlayerController? candidate;
+      try {
+        final uri = Uri.tryParse(sources[index]['url']!.trim());
+        if (uri == null || !uri.hasScheme ||
+            (uri.scheme != 'http' && uri.scheme != 'https') || uri.host.isEmpty) {
+          throw const FormatException('Invalid stream URL');
+        }
+        candidate = VideoPlayerController.networkUrl(uri);
+        if (mounted) setState(() { _sourceIndex = index; _switching = true; });
+        await candidate.initialize().timeout(const Duration(seconds: 18));
+        if (!mounted) {
+          await candidate.dispose();
+          return;
+        }
+        await candidate.setVolume(0);
+        await candidate.play();
+        if (!mounted) {
+          await candidate.dispose();
+          return;
+        }
+        _controller = candidate;
+        candidate.addListener(_onPlayerChanged);
+        _bufferWatchdog?.cancel();
+        setState(() { _loading = false; _switching = false; _error = null; });
         return;
+      } catch (_) {
+        candidate?.removeListener(_onPlayerChanged);
+        await candidate?.dispose();
       }
-      await player.setVolume(0);
-      await player.play();
-      if (mounted) setState(() => _loading = false);
-    } catch (error) {
-      if (mounted) setState(() { _loading = false; _error = 'এই স্ট্রিমটি চালু করা যায়নি।'; });
     }
+    if (mounted) {
+      setState(() {
+        _loading = false;
+        _switching = false;
+        _error = 'সব Stream Provider ব্যর্থ হয়েছে';
+      });
+    }
+  }
+
+  void _onPlayerChanged() {
+    final player = _controller;
+    if (!mounted || player == null || !player.value.isInitialized) return;
+    if (player.value.hasError) {
+      _failover();
+      return;
+    }
+    if (player.value.isBuffering) {
+      _bufferWatchdog ??= Timer(const Duration(seconds: 15), () {
+        final current = _controller;
+        if (mounted && current != null && current.value.isBuffering) _failover();
+      });
+    } else {
+      _bufferWatchdog?.cancel();
+      _bufferWatchdog = null;
+    }
+  }
+
+  Future<void> _failover() async {
+    if (_switching || !mounted) return;
+    final next = _sourceIndex + 1;
+    if (next >= _sources.length) {
+      setState(() { _loading = false; _error = 'সব Stream Provider ব্যর্থ হয়েছে'; });
+      return;
+    }
+    _switching = true;
+    _bufferWatchdog?.cancel();
+    final old = _controller;
+    _controller = null;
+    old?.removeListener(_onPlayerChanged);
+    await old?.dispose();
+    if (!mounted) return;
+    setState(() { _loading = true; _error = null; });
+    await _trySourceFrom(next);
   }
 
   Future<void> _toggleMute() async {
@@ -1052,7 +1131,10 @@ class _MultiViewTileState extends State<MultiViewTile> {
 
   @override
   void dispose() {
-    _controller?.dispose();
+    _bufferWatchdog?.cancel();
+    final player = _controller;
+    player?.removeListener(_onPlayerChanged);
+    player?.dispose();
     super.dispose();
   }
 
@@ -1077,8 +1159,6 @@ class _MultiViewTileState extends State<MultiViewTile> {
                   Center(child: AspectRatio(aspectRatio: player.value.aspectRatio, child: VideoPlayer(player)))
                 else
                   const ColoredBox(color: Colors.black),
-                if (_loading)
-                  const Center(child: CircularProgressIndicator(color: neon, strokeWidth: 2)),
                 if (_error != null)
                   Center(child: Padding(padding: const EdgeInsets.all(8), child: Text(_error!, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11)))),
                 Positioned(

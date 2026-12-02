@@ -958,7 +958,7 @@ class MultiViewPage extends StatelessWidget {
           }
           final liveMatches = snapshot.data!.docs
               .map((doc) => MatchItem(doc.id, doc.data()))
-              .where((match) => match.streamUrl.trim().isNotEmpty)
+              .where((match) => match.streamSources.isNotEmpty)
               .take(4)
               .toList();
           if (liveMatches.isEmpty) {

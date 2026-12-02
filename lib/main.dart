@@ -296,22 +296,15 @@ class _HomePageState extends State<HomePage> {
               final bDate = bTime is Timestamp ? bTime.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
               return aDate.compareTo(bDate);
             });
-          final todayMatches = all.where((m) {
-            final value = m.data['startAt'];
-            return value is Timestamp && DateUtils.isSameDay(value.toDate(), _clockNow);
-          }).toList();
           final filtered = all.where((m) {
             final catOk = category == 'All' || m.sport.toLowerCase() == category.toLowerCase();
             final favOk = tab != 1 || favorites.contains(m.id);
             final q = searchQuery.trim().toLowerCase();
             final searchOk = q.isEmpty || [m.title, m.teamA, m.teamB, m.sport, m.channel]
                 .any((value) => value.toLowerCase().contains(q));
-            final todayValue = m.data['startAt'];
-            final todayOk = statusFilter != 'Today' ||
-                (todayValue is Timestamp && DateUtils.isSameDay(todayValue.toDate(), _clockNow));
-            final statusOk = statusFilter == 'All' || statusFilter == 'Today' ||
+            final statusOk = statusFilter == 'All' ||
                 m.status.toLowerCase() == statusFilter.toLowerCase();
-            return catOk && favOk && searchOk && todayOk && statusOk;
+            return catOk && favOk && searchOk && statusOk;
           }).toList();
           final live = filtered.where((m) => m.status.toLowerCase() == 'live').toList();
           final upcoming = filtered.where((m) => m.status.toLowerCase() == 'upcoming').toList();
@@ -387,7 +380,7 @@ class _HomePageState extends State<HomePage> {
                   children: [
                     _statusChip('All', all.length),
                     _statusChip('Live', all.where((m) => m.status.toLowerCase() == 'live').length),
-                    _statusChip('Today', todayMatches.length),
+                    _statusChip('Upcoming', all.where((m) => m.status.toLowerCase() == 'upcoming').length),
                     _statusChip('Finished', all.where((m) => m.status.toLowerCase() == 'finished').length),
                   ],
                 ),
@@ -408,20 +401,20 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
               const SizedBox(height: 16),
-              if (statusFilter == 'All' || statusFilter == 'Live' || statusFilter == 'Today') ...[
+              if (statusFilter == 'All' || statusFilter == 'Live') ...[
                 _sectionTitle('LIVE NOW', '${live.length} matches'),
                 const SizedBox(height: 10),
                 if (live.isEmpty) _empty('No live matches right now'),
                 ...live.map(_matchCard),
               ],
-              if (statusFilter == 'All' || statusFilter == 'Today') ...[
+              if (statusFilter == 'All' || statusFilter == 'Upcoming') ...[
                 const SizedBox(height: 10),
                 _sectionTitle('UPCOMING', '${upcoming.length} matches'),
                 const SizedBox(height: 10),
                 if (upcoming.isEmpty) _empty('No upcoming matches yet'),
                 ...upcoming.map(_matchCard),
               ],
-              if (statusFilter == 'All' || statusFilter == 'Finished' || statusFilter == 'Today') ...[
+              if (statusFilter == 'All' || statusFilter == 'Finished') ...[
                 const SizedBox(height: 10),
                 _sectionTitle('FINISHED', '${finished.length} matches'),
                 const SizedBox(height: 10),
@@ -505,7 +498,7 @@ class _HomePageState extends State<HomePage> {
   Widget _teamBadge(String team) {
     final initials = team.trim().isEmpty
         ? '?'
-        : team.trim().split(RegExp(r'\\s+')).take(2).map((part) => part.isNotEmpty ? part[0] : '').join().toUpperCase();
+        : team.trim().split(RegExp(r'\s+')).take(2).map((part) => part.isNotEmpty ? part[0] : '').join().toUpperCase();
     return Container(
       width: 48,
       height: 48,

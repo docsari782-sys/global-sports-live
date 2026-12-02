@@ -1,3 +1,4 @@
+
 name: global_sports_live
 description: Global Sports Live demo app
 publish_to: 'none'
@@ -9,6 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  video_player: ^2.14.1
 
 dev_dependencies:
   flutter_test:

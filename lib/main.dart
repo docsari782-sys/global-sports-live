@@ -1530,7 +1530,7 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
   final streamSourcesText = TextEditingController(
     text: (item?.streamSources ?? const <Map<String, String>>[])
         .map((source) => '${source['provider']} | ${source['url']}')
-        .join('\\n'),
+        .join('\n'),
   );
   final image = TextEditingController(text: item?.imageUrl ?? '');
   String sport = item?.sport ?? 'Cricket';
@@ -1581,7 +1581,7 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
                   keyboardType: TextInputType.multiline,
                   decoration: const InputDecoration(
                     labelText: 'Stream links — one per line',
-                    hintText: 'Provider A | https://provider-a.example/live.m3u8\\nProvider B | https://provider-b.example/live.m3u8',
+                    hintText: 'Provider A | https://provider-a.example/live.m3u8\nProvider B | https://provider-b.example/live.m3u8',
                     helperText: 'প্রথম লিংক ব্যর্থ হলে পরের Provider-এর লিংক স্বয়ংক্রিয়ভাবে চেষ্টা হবে।',
                   ),
                 ),
@@ -1632,7 +1632,7 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
               }
               setLocal(() => saving = true);
               final parsedSources = <Map<String, String>>[];
-              for (final rawLine in streamSourcesText.text.split(RegExp(r'\\r?\\n'))) {
+              for (final rawLine in streamSourcesText.text.split(RegExp(r'\\r?\n'))) {
                 final line = rawLine.trim();
                 if (line.isEmpty) continue;
                 final separator = line.indexOf('|');

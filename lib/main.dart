@@ -97,7 +97,7 @@ class _AnnouncementTickerState extends State<AnnouncementTicker>
   void didUpdateWidget(covariant AnnouncementTicker oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.message != widget.message) {
-      _controller.duration = Duration(milliseconds: (widget.message.length * 115).clamp(7000, 24000));
+      _controller.duration = Duration(milliseconds: (widget.message.length * 115).clamp(7000, 24000).toInt());
       _controller
         ..reset()
         ..repeat();

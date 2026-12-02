@@ -1015,6 +1015,16 @@ class _MultiViewTileState extends State<MultiViewTile> {
 
   List<Map<String, String>> get _sources => widget.match.streamSources;
 
+  Future<void> _enableAdaptiveQuality(VideoPlayerController player) async {
+    try {
+      if (player.isVideoTrackSupportAvailable()) {
+        await player.selectVideoTrack(null);
+      }
+    } catch (qualityError) {
+      debugPrint('Multi-view adaptive quality unavailable: $qualityError');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1049,11 +1059,12 @@ class _MultiViewTileState extends State<MultiViewTile> {
         }
         candidate = VideoPlayerController.networkUrl(uri);
         if (mounted) setState(() { _sourceIndex = index; _switching = true; });
-        await candidate.initialize().timeout(const Duration(seconds: 18));
+        await candidate.initialize().timeout(const Duration(seconds: 30));
         if (!mounted) {
           await candidate.dispose();
           return;
         }
+        await _enableAdaptiveQuality(candidate);
         await candidate.setVolume(0);
         await candidate.play();
         if (!mounted) {
@@ -1086,7 +1097,7 @@ class _MultiViewTileState extends State<MultiViewTile> {
       return;
     }
     if (player.value.isBuffering) {
-      _bufferWatchdog ??= Timer(const Duration(seconds: 15), () {
+      _bufferWatchdog ??= Timer(const Duration(seconds: 30), () {
         final current = _controller;
         if (mounted && current != null && current.value.isBuffering) _failover();
       });
@@ -1710,6 +1721,18 @@ class _PlayerPageState extends State<PlayerPage> {
 
   List<Map<String, String>> get _sources => widget.match.streamSources;
 
+  Future<void> _enableAdaptiveQuality(VideoPlayerController player) async {
+    try {
+      if (player.isVideoTrackSupportAvailable()) {
+        // Clear any fixed video-track override so Media3 ExoPlayer can
+        // adapt quality automatically to the available network bandwidth.
+        await player.selectVideoTrack(null);
+      }
+    } catch (qualityError) {
+      debugPrint('Adaptive video quality is unavailable for this stream: $qualityError');
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -1796,11 +1819,13 @@ class _PlayerPageState extends State<PlayerPage> {
           isLoading = true;
           error = null;
         });
-        await candidate.initialize().timeout(const Duration(seconds: 18));
+        // Give slower mobile networks more time to establish the stream.
+        await candidate.initialize().timeout(const Duration(seconds: 30));
         if (!mounted) {
           await candidate.dispose();
           return;
         }
+        await _enableAdaptiveQuality(candidate);
         await candidate.setVolume(volume);
         await candidate.play();
         if (!mounted) {
@@ -1871,7 +1896,8 @@ class _PlayerPageState extends State<PlayerPage> {
       return;
     }
     if (c.value.isBuffering) {
-      _bufferWatchdog ??= Timer(const Duration(seconds: 15), () {
+      // Avoid switching providers too aggressively on temporarily slow networks.
+      _bufferWatchdog ??= Timer(const Duration(seconds: 30), () {
         final current = controller;
         if (mounted && current != null && current.value.isBuffering) {
           _failoverToNextSource();

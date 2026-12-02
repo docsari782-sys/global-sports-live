@@ -1,3 +1,4 @@
+
 workflows:
   android-workflow:
     name: Global Sports Live Android
@@ -11,6 +12,10 @@ workflows:
       - name: Generate Android project files
         script: |
           flutter create --org com.globalsportslive --project-name global_sports_live --platforms=android .
+
+      - name: Remove generated template test
+        script: |
+          rm -f test/widget_test.dart
 
       - name: Configure Firebase Google Services
         script: |

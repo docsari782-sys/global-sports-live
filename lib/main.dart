@@ -373,7 +373,10 @@ class _AutoTeamBadgeState extends State<AutoTeamBadge> {
         final title = (page['title'] ?? '').toString().toLowerCase()
             .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ');
         final titleWords = title.split(RegExp(r'\s+')).toSet();
-        if (!wanted.every(titleWords.contains)) continue;
+        final isBadgeArtwork = titleWords.any(
+          {'logo', 'crest', 'badge', 'emblem', 'arms'}.contains,
+        );
+        if (!wanted.every(titleWords.contains) || !isBadgeArtwork) continue;
         final imageInfo = page['imageinfo'];
         if (imageInfo is List && imageInfo.isNotEmpty && imageInfo.first is Map) {
           candidates.add(Map<String, dynamic>.from(imageInfo.first));

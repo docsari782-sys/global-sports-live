@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 const neon = Color(0xFFFF8738);
 const liveRed = Color(0xFFFF3030);
@@ -408,8 +410,8 @@ class _AutoTeamBadgeState extends State<AutoTeamBadge> {
     final manual = widget.manualLogoUrl.trim();
     final imageUrl = manual.isNotEmpty ? manual : (_automaticLogoUrl ?? '');
     return Container(
-      width: 48,
-      height: 48,
+      width: 38,
+      height: 38,
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
@@ -421,8 +423,8 @@ class _AutoTeamBadgeState extends State<AutoTeamBadge> {
           : ClipOval(
               child: Image.network(
                 imageUrl,
-                width: 44,
-                height: 44,
+                width: 34,
+                height: 34,
                 fit: BoxFit.contain,
                 errorBuilder: (context, error, stackTrace) => Center(
                   child: Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
@@ -442,6 +444,7 @@ class _HomePageState extends State<HomePage> {
   int tab = 0;
   final Set<String> favorites = {};
   StreamSubscription<RemoteConfigUpdate>? _remoteConfigSubscription;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _settingsSubscription;
   String remoteAnnouncement = '';
   Timer? _countdownTimer;
   DateTime _clockNow = DateTime.now();
@@ -454,6 +457,12 @@ class _HomePageState extends State<HomePage> {
       if (mounted) setState(() => _clockNow = DateTime.now());
     });
     _loadRemoteAnnouncement();
+    _settingsSubscription = FirebaseFirestore.instance.collection('settings')
+        .where('key', isEqualTo: 'home_announcement').snapshots().listen((snapshot) {
+      if (!mounted) return;
+      final value = snapshot.docs.isEmpty ? '' : (snapshot.docs.first.data()['value'] ?? '').toString().trim();
+      setState(() => remoteAnnouncement = value.isNotEmpty ? value : FirebaseRemoteConfig.instance.getString('home_announcement').trim());
+    }, onError: (error) => debugPrint('Announcement settings listener failed: $error'));
     _remoteConfigSubscription = FirebaseRemoteConfig.instance.onConfigUpdated.listen((_) async {
       try {
         await FirebaseRemoteConfig.instance.activate();
@@ -482,6 +491,54 @@ class _HomePageState extends State<HomePage> {
 
   void _loadRemoteAnnouncement() {
     remoteAnnouncement = FirebaseRemoteConfig.instance.getString('home_announcement').trim();
+  }
+
+  Future<String> _settingValue(String key) async {
+    final result = await FirebaseFirestore.instance.collection('settings')
+        .where('key', isEqualTo: key).limit(1).get();
+    if (result.docs.isEmpty) return '';
+    return (result.docs.first.data()['value'] ?? '').toString().trim();
+  }
+
+  Future<void> _showAdminText(String key, String title) async {
+    try {
+      final value = await _settingValue(key);
+      if (!mounted) return;
+      if (value.isEmpty) {
+        _message('Admin Panel-এর Settings-এ $key যোগ করা হয়নি।');
+        return;
+      }
+      await _showAppInfo(title, value);
+    } catch (error) {
+      if (mounted) _message('তথ্য লোড করা যায়নি: $error');
+    }
+  }
+
+  Future<void> _openAdminUrl(String key, String label) async {
+    try {
+      final value = await _settingValue(key);
+      final uri = Uri.tryParse(value);
+      if (uri == null || !uri.hasScheme || !['https', 'http', 'mailto', 'tel'].contains(uri.scheme)) {
+        if (mounted) _message('Admin Panel-এর Settings-এ বৈধ $label লিংক যোগ করুন।');
+        return;
+      }
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) _message('$label লিংক খোলা যায়নি।');
+    } catch (error) {
+      if (mounted) _message('$label লিংক খোলা যায়নি: $error');
+    }
+  }
+
+  Future<void> _shareApp() async {
+    try {
+      final link = await _settingValue('shareUrl');
+      final textToShare = link.isEmpty
+          ? 'Global Sports Live অ্যাপটি দেখুন।'
+          : 'Global Sports Live অ্যাপটি ডাউনলোড করুন: $link';
+      await SharePlus.instance.share(ShareParams(text: textToShare));
+    } catch (error) {
+      if (mounted) _message('শেয়ার করা যায়নি: $error');
+    }
   }
 
   bool _refreshing = false;
@@ -521,6 +578,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _remoteConfigSubscription?.cancel();
+    _settingsSubscription?.cancel();
     _countdownTimer?.cancel();
     super.dispose();
   }
@@ -528,7 +586,7 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: _menuOpen ? null : AppBar(
         leading: IconButton(
           tooltip: 'Open menu',
           onPressed: () => setState(() => _menuOpen = !_menuOpen),
@@ -548,11 +606,6 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
         actions: [
-          IconButton(
-            tooltip: 'Saved matches',
-            onPressed: () => setState(() => tab = 1),
-            icon: Icon(Icons.star_border_rounded, color: tab == 1 ? neon : Colors.white),
-          ),
           IconButton(
             tooltip: 'Refresh matches',
             onPressed: _refreshing ? null : _refreshMatches,
@@ -603,7 +656,7 @@ class _HomePageState extends State<HomePage> {
             });
           final filtered = all.where((m) {
             final catOk = category == 'All' || m.sport.toLowerCase() == category.toLowerCase();
-            final favOk = tab != 1 || favorites.contains(m.id);
+            const favOk = true;
             final q = searchQuery.trim().toLowerCase();
             final searchOk = q.isEmpty || [m.title, m.teamA, m.teamB, m.sport, m.channel]
                 .any((value) => value.toLowerCase().contains(q));
@@ -623,7 +676,7 @@ class _HomePageState extends State<HomePage> {
                 const SizedBox(height: 10),
               ],
               SizedBox(
-                height: 76,
+                height: 58,
                 child: ListView(
                   scrollDirection: Axis.horizontal,
                   children: sports.map((sport) {
@@ -649,16 +702,16 @@ class _HomePageState extends State<HomePage> {
                         child: Column(
                           children: [
                             Container(
-                              width: 50,
-                              height: 50,
+                              width: 38,
+                              height: 31,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: selected ? neon.withOpacity(.18) : const Color(0xFF1B293A),
                                 border: Border.all(color: selected ? neon : Colors.white12, width: selected ? 2 : 1),
                               ),
-                              child: Icon(icons[sport] ?? Icons.sports, color: selected ? neon : Colors.white70, size: 25),
+                              child: Icon(icons[sport] ?? Icons.sports, color: selected ? neon : Colors.white70, size: 19),
                             ),
-                            const SizedBox(height: 5),
+                            const SizedBox(height: 2),
                             Text(sport, maxLines: 1, overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: 10, color: selected ? neon : Colors.white70, fontWeight: FontWeight.w700)),
                           ],
@@ -696,7 +749,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ],
-              const SizedBox(height: 16),
+              const SizedBox(height: 7),
               if (statusFilter == 'All' || statusFilter == 'Live') ...[
                 _sectionTitle('LIVE NOW', '${live.length} matches'),
                 const SizedBox(height: 10),
@@ -723,13 +776,7 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
-          AnimatedPositioned(
-            duration: const Duration(milliseconds: 240),
-            curve: Curves.easeOutCubic,
-            left: _menuOpen ? 0 : -286,
-            top: 0,
-            bottom: 0,
-            width: 286,
+          if (_menuOpen) Positioned.fill(
             child: Material(
               color: const Color(0xFF101D2C),
               elevation: 16,
@@ -786,9 +833,6 @@ class _HomePageState extends State<HomePage> {
                           _drawerItem(Icons.sports_soccer, 'Football Score', () {
                             setState(() { category = 'Football'; statusFilter = 'All'; tab = 0; _menuOpen = false; });
                           }),
-                          _drawerItem(Icons.star_border, 'Favorites', () {
-                            setState(() { tab = 1; statusFilter = 'All'; _menuOpen = false; });
-                          }),
                           _drawerItem(Icons.picture_in_picture_alt, 'Floating Player', () {
                             setState(() => _menuOpen = false);
                             _message('ভিডিও চালুর পর প্লেয়ারের Picture-in-Picture আইকন চাপুন।');
@@ -807,15 +851,15 @@ class _HomePageState extends State<HomePage> {
                           }),
                           _drawerItem(Icons.send_rounded, 'Telegram', () {
                             setState(() => _menuOpen = false);
-                            _message('Telegram লিংক Admin Settings-এ যুক্ত হলে এখানে খোলা যাবে।');
+                            _openAdminUrl('telegramUrl', 'Telegram');
                           }),
                           _drawerItem(Icons.support_agent, 'Contact Us', () {
                             setState(() => _menuOpen = false);
-                            _message('যোগাযোগের ঠিকানা Admin Settings-এ যুক্ত করতে হবে।');
+                            _openAdminUrl('contactUrl', 'Contact');
                           }),
                           _drawerItem(Icons.share_outlined, 'Share App', () {
                             setState(() => _menuOpen = false);
-                            _message('অ্যাপের প্রকাশিত Play Store/APK লিংক যোগ হলে শেয়ার সুবিধা চালু হবে।');
+                            _shareApp();
                           }),
                           _drawerItem(Icons.system_update_alt, 'Update App', () {
                             setState(() => _menuOpen = false);
@@ -823,7 +867,11 @@ class _HomePageState extends State<HomePage> {
                           }),
                           _drawerItem(Icons.info_outline, 'About Us', () {
                             setState(() => _menuOpen = false);
-                            _showAppInfo('About Global Sports Live', 'Global Sports Live — লাইভ স্পোর্টস স্ট্রিমিং অ্যাপ। এখানে কেবল অনুমোদিত স্ট্রিম লিংক ব্যবহার করা উচিত।');
+                            _showAdminText('about', 'About Us');
+                          }),
+                          _drawerItem(Icons.copyright_rounded, 'Copyright', () {
+                            setState(() => _menuOpen = false);
+                            _showAdminText('copyright', 'Copyright');
                           }),
                         ],
                       ),
@@ -839,15 +887,25 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: const Color(0xFF111C2A),
-        indicatorColor: neon.withOpacity(.18),
-        selectedIndex: tab,
-        onDestinationSelected: (v) => setState(() => tab = v),
-        destinations: const [
-          NavigationDestination(icon: Icon(Icons.sensors), selectedIcon: Icon(Icons.sensors, color: neon), label: 'Live Events'),
-          NavigationDestination(icon: Icon(Icons.star_border), selectedIcon: Icon(Icons.star, color: neon), label: 'Favorites'),
-        ],
+      bottomNavigationBar: _menuOpen ? null : SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 5),
+          child: Center(
+            child: OutlinedButton.icon(
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CountryCategoriesPage())),
+              icon: const Icon(Icons.public, size: 17),
+              label: const Text('Categories'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: neon,
+                side: BorderSide(color: neon.withOpacity(.65)),
+                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 7),
+                minimumSize: const Size(0, 34),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                visualDensity: VisualDensity.compact,
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -930,21 +988,23 @@ class _HomePageState extends State<HomePage> {
     final dateLabel = startAt == null
         ? ''
         : '${startAt.day.toString().padLeft(2, '0')}/${startAt.month.toString().padLeft(2, '0')}/${startAt.year}';
-    final elapsed = startAt == null ? Duration.zero : _clockNow.difference(startAt);
+    final finishedValue = m.data['finishedAt'];
+    final timerEnd = m.status.toLowerCase() == 'finished' && finishedValue is Timestamp ? finishedValue.toDate().toLocal() : _clockNow;
+    final elapsed = startAt == null ? Duration.zero : timerEnd.difference(startAt);
     final liveElapsed = elapsed.isNegative ? Duration.zero : elapsed;
     final elapsedLabel = '${liveElapsed.inHours.toString().padLeft(2, '0')}:${(liveElapsed.inMinutes % 60).toString().padLeft(2, '0')}:${(liveElapsed.inSeconds % 60).toString().padLeft(2, '0')}';
     final countdown = remaining.isNegative
         ? 'Starting now'
         : 'Starts in ${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}';
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
+      margin: const EdgeInsets.only(bottom: 7),
       decoration: BoxDecoration(
         gradient: const LinearGradient(
           colors: [Color(0xFF1B2A3B), Color(0xFF111D2B)],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: isLive ? liveRed.withOpacity(.85) : const Color(0xFFFF8738).withOpacity(.75), width: 1.2),
         boxShadow: [
           BoxShadow(color: (isLive ? liveRed : const Color(0xFFFF8738)).withOpacity(.08), blurRadius: 12, spreadRadius: 1),
@@ -956,7 +1016,7 @@ class _HomePageState extends State<HomePage> {
             ? null
             : () => Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerPage(match: m))),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 13),
+          padding: const EdgeInsets.fromLTRB(8, 7, 8, 8),
           child: Column(
             children: [
               Row(
@@ -975,7 +1035,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 3),
               Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
@@ -1034,7 +1094,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ],
               ),
-              if (isLive && startAt != null) ...[
+              if ((isLive || m.status.toLowerCase() == 'finished') && startAt != null) ...[
                 const SizedBox(height: 8),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -1355,6 +1415,127 @@ class _MultiViewTileState extends State<MultiViewTile> {
   }
 }
 
+class CountryCategoriesPage extends StatelessWidget {
+  const CountryCategoriesPage({super.key});
+
+  static const Map<String, String> defaultCountries = {
+    'Bangladesh': '🇧🇩',
+    'India': '🇮🇳',
+    'Pakistan': '🇵🇰',
+  };
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('IPTV Categories')),
+        body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance.collection('channels').snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return const Center(child: Text('চ্যানেল লোড করা যায়নি।'));
+            if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: neon));
+            final countries = <String, String>{...defaultCountries};
+            for (final doc in snapshot.data!.docs) {
+              final data = doc.data();
+              final name = (data['country'] ?? '').toString().trim();
+              if (name.isNotEmpty) {
+                final code = (data['countryCode'] ?? '').toString().trim().toUpperCase();
+                countries[name] = _flagForCountry(code, name);
+              }
+            }
+            final names = countries.keys.toList()..sort((a, b) {
+              final defaults = defaultCountries.keys.toList();
+              final ai = defaults.indexOf(a);
+              final bi = defaults.indexOf(b);
+              if (ai >= 0 && bi >= 0) return ai.compareTo(bi);
+              if (ai >= 0) return -1;
+              if (bi >= 0) return 1;
+              return a.compareTo(b);
+            });
+            return GridView.builder(
+              padding: const EdgeInsets.all(14),
+              itemCount: names.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 3, crossAxisSpacing: 10, mainAxisSpacing: 10, childAspectRatio: .92,
+              ),
+              itemBuilder: (context, index) {
+                final country = names[index];
+                final count = snapshot.data!.docs.where((d) => (d.data()['country'] ?? '').toString().trim() == country).length;
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => CountryChannelsPage(country: country))),
+                  child: Container(
+                    decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white12)),
+                    padding: const EdgeInsets.all(8),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(countries[country] ?? '🌐', style: const TextStyle(fontSize: 34)),
+                        const SizedBox(height: 7),
+                        Text(country, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 3),
+                        Text('$count channels', style: const TextStyle(fontSize: 10, color: Colors.white54)),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      );
+}
+
+String _flagForCountry(String code, String name) {
+  if (code.length != 2) return CountryCategoriesPage.defaultCountries[name] ?? '🌐';
+  return String.fromCharCodes(code.codeUnits.map((c) => 0x1F1E6 + c - 65));
+}
+
+class CountryChannelsPage extends StatelessWidget {
+  const CountryChannelsPage({super.key, required this.country});
+  final String country;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(country)),
+        body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance.collection('channels').where('country', isEqualTo: country).snapshots(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return const Center(child: Text('চ্যানেল লোড করা যায়নি।'));
+            if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: neon));
+            final docs = snapshot.data!.docs;
+            if (docs.isEmpty) return const Center(child: Text('এই দেশের কোনো চ্যানেল এখনো যোগ করা হয়নি।'));
+            return ListView.builder(
+              padding: const EdgeInsets.all(10),
+              itemCount: docs.length,
+              itemBuilder: (context, index) {
+                final data = docs[index].data();
+                final name = (data['name'] ?? 'TV Channel').toString();
+                final logo = (data['logoUrl'] ?? '').toString();
+                final url = (data['streamUrl'] ?? '').toString().trim();
+                return Card(
+                  color: panel,
+                  child: ListTile(
+                    leading: logo.isEmpty
+                        ? const CircleAvatar(child: Icon(Icons.live_tv))
+                        : CircleAvatar(backgroundColor: Colors.white, backgroundImage: NetworkImage(logo)),
+                    title: Text(name, style: const TextStyle(fontWeight: FontWeight.w800)),
+                    subtitle: Text((data['description'] ?? country).toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: const Icon(Icons.play_circle_fill, color: neon),
+                    onTap: url.isEmpty ? null : () {
+                      final match = MatchItem(docs[index].id, {
+                        'title': name, 'teamA': country, 'teamB': name, 'status': 'Live',
+                        'channel': name, 'streamUrl': url,
+                      });
+                      Navigator.push(context, MaterialPageRoute(builder: (_) => PlayerPage(match: match)));
+                    },
+                  ),
+                );
+              },
+            );
+          },
+        ),
+      );
+}
+
 class AdminLoginDialog extends StatefulWidget {
   const AdminLoginDialog({super.key});
   @override
@@ -1446,7 +1627,7 @@ class AdminPage extends StatelessWidget {
           ),
           body: TabBarView(children: [
             const MatchAdminTab(),
-            CollectionAdminTab(collection: 'channels', title: 'Channel', fields: const ['name', 'logoUrl', 'streamUrl', 'description']),
+            CollectionAdminTab(collection: 'channels', title: 'Channel', fields: const ['name', 'country', 'countryCode', 'logoUrl', 'streamUrl', 'description']),
             CollectionAdminTab(collection: 'banners', title: 'Banner', fields: const ['title', 'imageUrl', 'targetUrl', 'active']),
             CollectionAdminTab(collection: 'settings', title: 'Setting', fields: const ['key', 'value', 'description']),
           ]),
@@ -1833,6 +2014,10 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
                 'streamSources': parsedSources,
                 'imageUrl': image.text.trim(),
                 'startAt': Timestamp.fromDate(startAt),
+                if (status == 'Finished') 'finishedAt': (item?.status.toLowerCase() == 'finished' && item?.data['finishedAt'] is Timestamp)
+                    ? item!.data['finishedAt']
+                    : Timestamp.fromDate(DateTime.now()),
+                if (status != 'Finished') 'finishedAt': FieldValue.delete(),
                 'updatedAt': FieldValue.serverTimestamp(),
               };
               try {

@@ -104,9 +104,80 @@ workflows:
               )
               tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
+          # Enable Android Picture-in-Picture for the live video activity.
+          application = manifest_root.find("application")
+          if application is None:
+              raise SystemExit("ERROR: Android application element missing")
+          main_activity = next(
+              (item for item in application.findall("activity")
+               if item.get(android_name) in (".MainActivity", "com.globalsportslive.global_sports_live.MainActivity")),
+              None
+          )
+          if main_activity is None:
+              raise SystemExit("ERROR: MainActivity was not found in AndroidManifest.xml")
+          main_activity.set("{http://schemas.android.com/apk/res/android}supportsPictureInPicture", "true")
+          main_activity.set("{http://schemas.android.com/apk/res/android}resizeableActivity", "true")
+          config_key = "{http://schemas.android.com/apk/res/android}configChanges"
+          config_values = set((main_activity.get(config_key) or "").split("|"))
+          config_values.update({"screenSize", "smallestScreenSize", "screenLayout", "orientation"})
+          main_activity.set(config_key, "|".join(sorted(config_values)))
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+
+          # Flutter's generated MainActivity is replaced with a small native PiP bridge.
+          kotlin_dir = Path("android/app/src/main/kotlin/com/globalsportslive/global_sports_live")
+          kotlin_dir.mkdir(parents=True, exist_ok=True)
+          main_activity_file = kotlin_dir / "MainActivity.kt"
+          main_activity_file.write_text("""package com.globalsportslive.global_sports_live
+
+          import android.app.PictureInPictureParams
+          import android.content.res.Configuration
+          import android.os.Build
+          import android.util.Rational
+          import io.flutter.embedding.android.FlutterActivity
+          import io.flutter.embedding.engine.FlutterEngine
+          import io.flutter.plugin.common.MethodChannel
+
+          class MainActivity : FlutterActivity() {
+              private var pipChannel: MethodChannel? = null
+
+              override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+                  super.configureFlutterEngine(flutterEngine)
+                  pipChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "global_sports_live/pip")
+                  pipChannel?.setMethodCallHandler { call, result ->
+                      if (call.method != "enterPictureInPicture") {
+                          result.notImplemented()
+                      } else if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+                          result.error("PIP_UNSUPPORTED", "Android 8.0 or newer is required.", null)
+                      } else {
+                          try {
+                              val width = (call.argument<Int>("aspectWidth") ?: 16).coerceIn(1, 1000)
+                              val height = (call.argument<Int>("aspectHeight") ?: 9).coerceIn(1, 1000)
+                              val params = PictureInPictureParams.Builder()
+                                  .setAspectRatio(Rational(width, height))
+                                  .build()
+                              result.success(enterPictureInPictureMode(params))
+                          } catch (error: Exception) {
+                              result.error("PIP_FAILED", error.message, null)
+                          }
+                      }
+                  }
+              }
+
+              override fun onPictureInPictureModeChanged(
+                  isInPictureInPictureMode: Boolean,
+                  newConfig: Configuration
+              ) {
+                  super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+                  pipChannel?.invokeMethod("pipModeChanged", isInPictureInPictureMode)
+              }
+          }
+          """)
+          if not main_activity_file.exists():
+              raise SystemExit("ERROR: Could not create MainActivity.kt")
+
           # Validate the final manifest before Gradle attempts to parse it.
           ET.parse(manifest)
-          print("Firebase configuration and AndroidManifest.xml validation completed successfully.")
+          print("Firebase, AndroidManifest.xml, and PiP configuration completed successfully.")
           PY
 
       - name: Verify Flutter, Dart, and Android Java toolchain

@@ -84,7 +84,7 @@ class MatchItem {
 
   String get title => (data['title'] ?? 'Untitled match').toString();
   String get sport => (data['sport'] ?? 'Other').toString();
-  String get status => (data['status'] ?? 'Upcoming').toString();
+  String get status => (data['status'] ?? 'Upcoming').toString().trim();
   String get teamA => (data['teamA'] ?? 'Team A').toString();
   String get teamB => (data['teamB'] ?? 'Team B').toString();
   String get score => (data['score'] ?? '').toString();
@@ -242,7 +242,7 @@ class _HomePageState extends State<HomePage> {
         ],
       ),
       body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: matchesRef.orderBy('startAt').snapshots(),
+        stream: matchesRef.snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const Center(child: Text('Could not load matches. Check Firestore Rules and connection.'));
@@ -252,7 +252,14 @@ class _HomePageState extends State<HomePage> {
           }
           final all = snapshot.data!.docs
               .map((d) => MatchItem(d.id, d.data()))
-              .toList();
+              .toList()
+            ..sort((a, b) {
+              final aTime = a.data['startAt'];
+              final bTime = b.data['startAt'];
+              final aDate = aTime is Timestamp ? aTime.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
+              final bDate = bTime is Timestamp ? bTime.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
+              return aDate.compareTo(bDate);
+            });
           final filtered = all.where((m) {
             final catOk = category == 'All' || m.sport.toLowerCase() == category.toLowerCase();
             final favOk = tab != 1 || favorites.contains(m.id);
@@ -619,7 +626,7 @@ class MatchAdminTab extends StatelessWidget {
           label: const Text('ADD MATCH'),
         ),
         body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-          stream: matchesRef.orderBy('startAt').snapshots(),
+          stream: matchesRef.snapshots(),
           builder: (context, snap) {
             if (snap.hasError) return Center(child: Text('Error: ${snap.error}'));
             if (!snap.hasData) return const Center(child: CircularProgressIndicator(color: neon));

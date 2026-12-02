@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "668557766568",
+    "project_id": "global-sports-live",
+    "storage_bucket": "global-sports-live.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:668557766568:android:da111b6848d8d8f15a379d",
+        "android_client_info": {
+          "package_name": "com.globalsportslive.global_sports_live"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyC5FaditnvImm85iQyEsqF4tyN2BNTEUWA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

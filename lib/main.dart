@@ -293,7 +293,7 @@ class _AutoTeamBadgeState extends State<AutoTeamBadge> {
   @override
   void didUpdateWidget(covariant AutoTeamBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.team != widget.team) {
+    if (oldWidget.team != widget.team || oldWidget.manualLogoUrl != widget.manualLogoUrl) {
       _automaticLogoUrl = null;
       _resolveLogo();
     }

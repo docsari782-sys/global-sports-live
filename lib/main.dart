@@ -10,6 +10,7 @@ import 'package:video_player/video_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const neon = Color(0xFFB7FF00);
+const liveRed = Color(0xFFFF3030);
 const bg = Color(0xFF080B08);
 const panel = Color(0xFF151A14);
 
@@ -357,7 +358,7 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   _pill(m.sport.toUpperCase()),
                   const Spacer(),
-                  if (isLive) _pill('● LIVE', green: true),
+                  if (isLive) _pill('● LIVE', red: true),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _toggleFavorite(m.id),
@@ -409,13 +410,14 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _pill(String text, {bool green = false}) => Container(
+  Widget _pill(String text, {bool red = false}) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         decoration: BoxDecoration(
-          color: green ? neon.withOpacity(.14) : Colors.white10,
+          color: red ? liveRed.withOpacity(.16) : Colors.white10,
           borderRadius: BorderRadius.circular(30),
+          border: red ? Border.all(color: liveRed.withOpacity(.55)) : null,
         ),
-        child: Text(text, style: TextStyle(color: green ? neon : Colors.white70, fontSize: 10, fontWeight: FontWeight.w900)),
+        child: Text(text, style: TextStyle(color: red ? liveRed : Colors.white70, fontSize: 10, fontWeight: FontWeight.w900)),
       );
 
   Future<void> _openAdminLogin() async {

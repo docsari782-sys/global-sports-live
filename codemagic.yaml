@@ -145,7 +145,7 @@ workflows:
           printf '%s\n' "$ANALYSIS_OUTPUT"
 
           if [ "$ANALYSIS_STATUS" -ne 0 ]; then
-            if printf '%s\n' "$ANALYSIS_OUTPUT" | grep -Eq ' • (error|warning) • '; then
+            if printf '%s\n' "$ANALYSIS_OUTPUT" | grep -Eq '(^|[[:space:]])(error|warning)[[:space:]]*•'; then
               echo "ERROR: Dart analysis found an error or warning."
               exit 1
             fi

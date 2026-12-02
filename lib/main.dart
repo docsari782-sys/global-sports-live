@@ -2187,7 +2187,7 @@ class _PlayerPageState extends State<PlayerPage> {
     if (wasPlaying) await c.pause();
     if (!mounted) return;
     await Navigator.push(context, MaterialPageRoute(builder: (_) => MultiViewPage(primaryMatch: widget.match)));
-    if (mounted && wasPlaying && c != null && c.value.isInitialized) {
+    if (mounted && wasPlaying && c.value.isInitialized) {
       await c.play();
       if (mounted) setState(() {});
     }

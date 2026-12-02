@@ -1098,6 +1098,27 @@ Future<void> deleteMatch(BuildContext context, String id) async {
   }
 }
 
+Future<void> _keepLatestFiveFinishedMatches() async {
+  final snapshot = await matchesRef.where('status', isEqualTo: 'Finished').get();
+  if (snapshot.docs.length <= 5) return;
+
+  final docs = snapshot.docs.toList()
+    ..sort((a, b) {
+      final aValue = a.data()['startAt'];
+      final bValue = b.data()['startAt'];
+      final aDate = aValue is Timestamp ? aValue.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
+      final bDate = bValue is Timestamp ? bValue.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
+      return bDate.compareTo(aDate);
+    });
+
+  final batch = FirebaseFirestore.instance.batch();
+  for (final doc in docs.skip(5)) {
+    // Only Finished documents are queried above; Live and Upcoming are untouched.
+    batch.delete(doc.reference);
+  }
+  await batch.commit();
+}
+
 Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
   final title = TextEditingController(text: item?.title ?? '');
   final teamA = TextEditingController(text: item?.teamA == 'Team A' ? '' : item?.teamA ?? '');
@@ -1213,6 +1234,17 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
                   await matchesRef.add(data);
                 } else {
                   await matchesRef.doc(item.id).update(data);
+                }
+                if (status == 'Finished') {
+                  try {
+                    await _keepLatestFiveFinishedMatches();
+                  } catch (retentionError) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(content: Text('Match saved, but Finished history cleanup failed: $retentionError')),
+                      );
+                    }
+                  }
                 }
                 if (dialogContext.mounted) Navigator.pop(dialogContext);
               } catch (e) {

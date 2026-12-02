@@ -1,7 +1,7 @@
 name: global_sports_live
-description: Global Sports Live
+description: Global Sports Live - live sports and match management
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.0.0+3
 
 environment:
   sdk: '>=3.12.0 <4.0.0'
@@ -9,16 +9,17 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
   firebase_core: ^5.2.0
   firebase_auth: ^7.1.0
   cloud_firestore: ^7.2.0
+  firebase_remote_config: ^7.1.0
   video_player: ^2.14.1
+  shared_preferences: ^2.5.6
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^4.0.0
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true

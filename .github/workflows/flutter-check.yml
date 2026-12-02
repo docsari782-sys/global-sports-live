@@ -63,17 +63,17 @@ jobs:
           plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
           if "com.google.gms.google-services" not in root_text:
               if "plugins {" in root_text:
-                  root_text = root_text.replace("plugins {", "plugins {\\n    " + plugin, 1)
+                  root_text = root_text.replace("plugins {", "plugins {\n    " + plugin, 1)
               else:
-                  root_text = "plugins {\\n    " + plugin + "\\n}\\n\\n" + root_text
+                  root_text = "plugins {\n    " + plugin + "\n}\n\n" + root_text
               root.write_text(root_text)
 
           app_text = app.read_text()
           if 'id("com.google.gms.google-services")' not in app_text:
-              app_text = app_text.replace("plugins {", 'plugins {\\n    id("com.google.gms.google-services")', 1)
+              app_text = app_text.replace("plugins {", 'plugins {\n    id("com.google.gms.google-services")', 1)
           if "minSdk = flutter.minSdkVersion" in app_text:
               app_text = app_text.replace("minSdk = flutter.minSdkVersion", "minSdk = 24")
-          elif not re.search(r"minSdk\\s*=\\s*24", app_text):
+          elif not re.search(r"minSdk\s*=\s*24", app_text):
               raise SystemExit("Could not configure minSdk 24")
           app.write_text(app_text)
 

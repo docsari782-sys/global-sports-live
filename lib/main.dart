@@ -441,8 +441,6 @@ class _HomePageState extends State<HomePage> {
   String searchQuery = '';
   bool showSearchBox = false;
   bool _menuOpen = false;
-  int tab = 0;
-  final Set<String> favorites = {};
   StreamSubscription<RemoteConfigUpdate>? _remoteConfigSubscription;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _settingsSubscription;
   String remoteAnnouncement = '';
@@ -452,7 +450,6 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    _loadFavorites();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _clockNow = DateTime.now());
     });
@@ -472,21 +469,6 @@ class _HomePageState extends State<HomePage> {
         debugPrint('Remote Config update failed: $error');
       }
     });
-  }
-
-  Future<void> _loadFavorites() async {
-    try {
-      final prefs = SharedPreferencesAsync();
-      final saved = await prefs.getStringList('favorite_match_ids') ?? <String>[];
-      if (!mounted) return;
-      setState(() {
-        favorites
-          ..clear()
-          ..addAll(saved);
-      });
-    } catch (error) {
-      debugPrint('Could not load saved matches: $error');
-    }
   }
 
   void _loadRemoteAnnouncement() {
@@ -570,17 +552,6 @@ class _HomePageState extends State<HomePage> {
       }
     } finally {
       if (mounted) setState(() => _refreshing = false);
-    }
-  }
-
-  Future<void> _toggleFavorite(String matchId) async {
-    setState(() {
-      if (!favorites.add(matchId)) favorites.remove(matchId);
-    });
-    try {
-      await SharedPreferencesAsync().setStringList('favorite_match_ids', favorites.toList());
-    } catch (error) {
-      debugPrint('Could not save favorite matches: $error');
     }
   }
 
@@ -669,13 +640,12 @@ class _HomePageState extends State<HomePage> {
             });
           final filtered = all.where((m) {
             final catOk = category == 'All' || m.sport.toLowerCase() == category.toLowerCase();
-            const favOk = true;
             final q = searchQuery.trim().toLowerCase();
             final searchOk = q.isEmpty || [m.title, m.teamA, m.teamB, m.sport, m.channel]
                 .any((value) => value.toLowerCase().contains(q));
             final statusOk = statusFilter == 'All' ||
                 m.status.toLowerCase() == statusFilter.toLowerCase();
-            return catOk && favOk && searchOk && statusOk;
+            return catOk && searchOk && statusOk;
           }).toList();
           final live = filtered.where((m) => m.status.toLowerCase() == 'live').toList();
           final upcoming = filtered.where((m) => m.status.toLowerCase() == 'upcoming').toList();
@@ -763,26 +733,27 @@ class _HomePageState extends State<HomePage> {
                 ),
               ],
               const SizedBox(height: 7),
-              if (statusFilter == 'All' || statusFilter == 'Live') ...[
+              if (statusFilter == 'Live' || (statusFilter == 'All' && live.isNotEmpty)) ...[
                 _sectionTitle('LIVE NOW', '${live.length} matches'),
-                const SizedBox(height: 10),
+                const SizedBox(height: 5),
                 if (live.isEmpty) _empty('No live matches right now'),
                 ...live.map(_matchCard),
               ],
-              if (statusFilter == 'All' || statusFilter == 'Upcoming') ...[
-                const SizedBox(height: 10),
+              if (statusFilter == 'Upcoming' || (statusFilter == 'All' && upcoming.isNotEmpty)) ...[
+                if (live.isNotEmpty && statusFilter == 'All') const SizedBox(height: 5),
                 _sectionTitle('UPCOMING', '${upcoming.length} matches'),
-                const SizedBox(height: 10),
+                const SizedBox(height: 5),
                 if (upcoming.isEmpty) _empty('No upcoming matches yet'),
                 ...upcoming.map(_matchCard),
               ],
-              if (statusFilter == 'All' || statusFilter == 'Finished') ...[
-                const SizedBox(height: 10),
+              if (statusFilter == 'Finished' || (statusFilter == 'All' && finished.isNotEmpty)) ...[
+                if ((live.isNotEmpty || upcoming.isNotEmpty) && statusFilter == 'All') const SizedBox(height: 5),
                 _sectionTitle('FINISHED', '${finished.length} matches'),
-                const SizedBox(height: 10),
+                const SizedBox(height: 5),
                 if (finished.isEmpty) _empty('No finished matches yet'),
                 ...finished.map(_matchCard),
               ],
+              if (filtered.isEmpty) _empty('No matches found'),
             ],
           );
         },
@@ -835,16 +806,16 @@ class _HomePageState extends State<HomePage> {
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         children: [
                           _drawerItem(Icons.sensors, 'Live Matches', () {
-                            setState(() { statusFilter = 'Live'; category = 'All'; tab = 0; _menuOpen = false; });
+                            setState(() { statusFilter = 'Live'; category = 'All'; _menuOpen = false; });
                           }),
                           _drawerItem(Icons.calendar_month_outlined, 'Upcoming Matches', () {
-                            setState(() { statusFilter = 'Upcoming'; category = 'All'; tab = 0; _menuOpen = false; });
+                            setState(() { statusFilter = 'Upcoming'; category = 'All'; _menuOpen = false; });
                           }),
                           _drawerItem(Icons.sports_cricket, 'Cricket Score', () {
-                            setState(() { category = 'Cricket'; statusFilter = 'All'; tab = 0; _menuOpen = false; });
+                            setState(() { category = 'Cricket'; statusFilter = 'All'; _menuOpen = false; });
                           }),
                           _drawerItem(Icons.sports_soccer, 'Football Score', () {
-                            setState(() { category = 'Football'; statusFilter = 'All'; tab = 0; _menuOpen = false; });
+                            setState(() { category = 'Football'; statusFilter = 'All'; _menuOpen = false; });
                           }),
                           _drawerItem(Icons.picture_in_picture_alt, 'Floating Player', () {
                             setState(() => _menuOpen = false);

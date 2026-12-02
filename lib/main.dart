@@ -1063,7 +1063,7 @@ class _MultiViewTileState extends State<MultiViewTile> {
         _controller = candidate;
         candidate.addListener(_onPlayerChanged);
         _bufferWatchdog?.cancel();
-        setState(() { _loading = false; _switching = false; _error = null; });
+        setState(() { _switching = false; _error = null; });
         return;
       } catch (_) {
         candidate?.removeListener(_onPlayerChanged);
@@ -1100,7 +1100,7 @@ class _MultiViewTileState extends State<MultiViewTile> {
     if (_switching || !mounted) return;
     final next = _sourceIndex + 1;
     if (next >= _sources.length) {
-      setState(() { _loading = false; _error = 'সব Stream Provider ব্যর্থ হয়েছে'; });
+      setState(() { _error = 'সব Stream Provider ব্যর্থ হয়েছে'; });
       return;
     }
     _switching = true;
@@ -1110,7 +1110,7 @@ class _MultiViewTileState extends State<MultiViewTile> {
     old?.removeListener(_onPlayerChanged);
     await old?.dispose();
     if (!mounted) return;
-    setState(() { _loading = true; _error = null; });
+    setState(() { _error = null; });
     await _trySourceFrom(next);
   }
 

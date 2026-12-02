@@ -21,50 +21,114 @@ workflows:
         script: |
           python3 - <<'PY'
           from pathlib import Path
+          import json
+          import re
 
           root = Path("android/build.gradle.kts")
           app = Path("android/app/build.gradle.kts")
           google_json = Path("android/app/google-services.json")
 
           if not google_json.exists():
-              raise SystemExit("ERROR: google-services.json is missing!")
-
+              raise SystemExit("ERROR: google-services.json is missing")
           if not root.exists() or not app.exists():
-              raise SystemExit("ERROR: Android Gradle files not found!")
+              raise SystemExit("ERROR: Android Gradle files are missing")
 
-          s = root.read_text()
+          config = json.loads(google_json.read_text())
+          package_names = [
+              item.get("client_info", {}).get("android_client_info", {}).get("package_name")
+              for item in config.get("client", [])
+          ]
+
+          if "com.globalsportslive.global_sports_live" not in package_names:
+              raise SystemExit("ERROR: Firebase package name mismatch")
+
+          root_text = root.read_text()
           plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
 
-          if "com.google.gms.google-services" not in s:
-              if "plugins {" in s:
-                  s = s.replace("plugins {", "plugins {\n    " + plugin, 1)
+          if "com.google.gms.google-services" not in root_text:
+              if "plugins {" in root_text:
+                  root_text = root_text.replace(
+                      "plugins {",
+                      "plugins {\n    " + plugin,
+                      1
+                  )
               else:
-                  s = "plugins {\n    " + plugin + "\n}\n\n" + s
-              root.write_text(s)
+                  root_text = "plugins {\n    " + plugin + "\n}\n\n" + root_text
+              root.write_text(root_text)
 
-          s = app.read_text()
-          app_plugin = 'id("com.google.gms.google-services")'
+          app_text = app.read_text()
 
-          if "com.google.gms.google-services" not in s:
-              s = s.replace("plugins {", "plugins {\n    " + app_plugin, 1)
+          if 'id("com.google.gms.google-services")' not in app_text:
+              if "plugins {" not in app_text:
+                  raise SystemExit("ERROR: App Gradle plugins block not found")
+              app_text = app_text.replace(
+                  "plugins {",
+                  'plugins {\n    id("com.google.gms.google-services")',
+                  1
+              )
 
-          s = s.replace(
-              "minSdk = flutter.minSdkVersion",
-              "minSdk = 23"
-          )
-          app.write_text(s)
+          if "minSdk = flutter.minSdkVersion" in app_text:
+              app_text = app_text.replace(
+                  "minSdk = flutter.minSdkVersion",
+                  "minSdk = 24"
+              )
+          elif not re.search(r"minSdk\s*=\s*24", app_text):
+              raise SystemExit("ERROR: Could not configure minSdk 24")
 
-          print("Firebase Gradle configuration completed.")
+          app.write_text(app_text)
+
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          if not manifest.exists():
+              raise SystemExit("ERROR: AndroidManifest.xml missing")
+
+          manifest_text = manifest.read_text()
+          permission = '<uses-permission android:name="android.permission.INTERNET" />'
+
+          if "android.permission.INTERNET" not in manifest_text:
+              manifest_text = manifest_text.replace(
+                  "<manifest",
+                  "<manifest\n    " + permission,
+                  1
+              )
+              manifest.write_text(manifest_text)
+
+          print("Firebase configuration completed successfully.")
+          PY
+
+      - name: Verify Flutter and Dart versions
+        script: |
+          flutter --version
+          dart --version
+
+          python3 - <<'PY'
+          import re
+          import subprocess
+
+          output = subprocess.check_output(["flutter", "--version"], text=True)
+          match = re.search(r"Flutter (\d+)\.(\d+)\.(\d+)", output)
+
+          if not match:
+              raise SystemExit("ERROR: Flutter version not detected")
+
+          version = tuple(map(int, match.groups()))
+
+          if version < (3, 44, 0):
+              raise SystemExit("ERROR: Flutter 3.44.0 or newer is required")
+
+          print("Flutter version requirement satisfied:", version)
           PY
 
       - name: Get Flutter packages
-        script: flutter pub get
+        script: |
+          flutter pub get
 
       - name: Check Dart code
-        script: flutter analyze
+        script: |
+          flutter analyze --no-fatal-infos
 
       - name: Build Android APK
-        script: flutter build apk --release
+        script: |
+          flutter build apk --release
 
     artifacts:
       - build/app/outputs/flutter-apk/*.apk

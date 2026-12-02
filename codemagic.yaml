@@ -23,6 +23,7 @@ workflows:
           from pathlib import Path
           import json
           import re
+          import xml.etree.ElementTree as ET
 
           root = Path("android/build.gradle.kts")
           app = Path("android/app/build.gradle.kts")
@@ -81,18 +82,30 @@ workflows:
           if not manifest.exists():
               raise SystemExit("ERROR: AndroidManifest.xml missing")
 
-          manifest_text = manifest.read_text()
-          permission = '<uses-permission android:name="android.permission.INTERNET" />'
+          # Add INTERNET permission as a child of the manifest element.
+          # Do not insert it inside the opening <manifest ...> tag.
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          tree = ET.parse(manifest)
+          manifest_root = tree.getroot()
+          android_name = "{http://schemas.android.com/apk/res/android}name"
 
-          if "android.permission.INTERNET" not in manifest_text:
-              manifest_text = manifest_text.replace(
-                  "<manifest",
-                  "<manifest\n    " + permission,
-                  1
+          has_internet_permission = any(
+              child.tag == "uses-permission"
+              and child.get(android_name) == "android.permission.INTERNET"
+              for child in manifest_root
+          )
+
+          if not has_internet_permission:
+              ET.SubElement(
+                  manifest_root,
+                  "uses-permission",
+                  {android_name: "android.permission.INTERNET"}
               )
-              manifest.write_text(manifest_text)
+              tree.write(manifest, encoding="utf-8", xml_declaration=True)
 
-          print("Firebase configuration completed successfully.")
+          # Validate the final manifest before Gradle attempts to parse it.
+          ET.parse(manifest)
+          print("Firebase configuration and AndroidManifest.xml validation completed successfully.")
           PY
 
       - name: Verify Flutter and Dart versions

@@ -176,6 +176,7 @@ class _HomePageState extends State<HomePage> {
   String category = 'All';
   String statusFilter = 'All';
   String searchQuery = '';
+  bool showSearchBox = false;
   int tab = 0;
   final Set<String> favorites = {};
   StreamSubscription<RemoteConfigUpdate>? _remoteConfigSubscription;
@@ -271,12 +272,7 @@ class _HomePageState extends State<HomePage> {
           ),
           IconButton(
             tooltip: 'Search matches',
-            onPressed: () => showSearch(
-              context: context,
-              delegate: MatchSearchDelegate(
-                onSearch: (value) => setState(() => searchQuery = value),
-              ),
-            ),
+            onPressed: () => setState(() => showSearchBox = !showSearchBox),
             icon: const Icon(Icons.search_rounded),
           ),
         ],
@@ -396,9 +392,20 @@ class _HomePageState extends State<HomePage> {
                   ],
                 ),
               ),
-              if (searchQuery.isNotEmpty) ...[
+              if (showSearchBox) ...[
                 const SizedBox(height: 8),
-                Text('Search: $searchQuery', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                TextField(
+                  autofocus: true,
+                  onChanged: (value) => setState(() => searchQuery = value),
+                  decoration: InputDecoration(
+                    hintText: 'Search matches and teams',
+                    prefixIcon: const Icon(Icons.search, color: neon),
+                    suffixIcon: IconButton(
+                      onPressed: () => setState(() { searchQuery = ''; showSearchBox = false; }),
+                      icon: const Icon(Icons.close),
+                    ),
+                  ),
+                ),
               ],
               const SizedBox(height: 16),
               if (statusFilter == 'All' || statusFilter == 'Live' || statusFilter == 'Today') ...[
@@ -516,7 +523,7 @@ class _HomePageState extends State<HomePage> {
     final isLive = m.status.toLowerCase() == 'live';
     final startValue = m.data['startAt'];
     final startAt = startValue is Timestamp ? startValue.toDate().toLocal() : null;
-    final remaining = startAt == null ? null : startAt.difference(_clockNow);
+    final remaining = startAt == null ? Duration.zero : startAt.difference(_clockNow);
     final saved = favorites.contains(m.id);
     final timeLabel = startAt == null ? '' : TimeOfDay.fromDateTime(startAt).format(context);
     final dateLabel = startAt == null

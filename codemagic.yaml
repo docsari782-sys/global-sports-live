@@ -10,7 +10,7 @@ workflows:
 
     scripts:
       - name: Generate Android project files
-        script: flutter create --platforms=android .
+        script: flutter create --org com.globalsportslive --platforms=android .
 
       - name: Get Flutter packages
         script: flutter pub get

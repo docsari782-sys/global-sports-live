@@ -596,16 +596,6 @@ class _HomePageState extends State<HomePage> {
                       children: [
                         if (isLive) ...[
                           const LiveIndicator(),
-                          if (startAt != null) ...[
-                            const SizedBox(height: 4),
-                            Text(timeLabel, textAlign: TextAlign.center,
-                              style: const TextStyle(color: Color(0xFF55C9FF), fontSize: 17, fontWeight: FontWeight.w900)),
-                            Text(dateLabel, textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white60, fontSize: 10)),
-                            const SizedBox(height: 5),
-                            Text(elapsedLabel, textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
-                          ],
                           if (m.score.isNotEmpty) ...[
                             const SizedBox(height: 4),
                             Text(m.score, textAlign: TextAlign.center,
@@ -644,6 +634,18 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ],
               ),
+              if (isLive && startAt != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF101B29),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(elapsedLabel, textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+                ),
+              ],
               if (m.channel.isNotEmpty) ...[
                 const SizedBox(height: 7),
                 Text('Channel: ${m.channel}', style: const TextStyle(color: Colors.white54, fontSize: 11)),

@@ -116,38 +116,50 @@ class _LiveIndicatorState extends State<LiveIndicator>
   }
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        decoration: BoxDecoration(
-          color: liveRed.withOpacity(.16),
-          borderRadius: BorderRadius.circular(30),
-          border: Border.all(color: liveRed.withOpacity(.55)),
+  Widget build(BuildContext context) => ScaleTransition(
+        scale: Tween<double>(begin: 0.92, end: 1.08).animate(
+          CurvedAnimation(parent: _pulse, curve: Curves.easeInOut),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            FadeTransition(
-              opacity: _pulse,
-              child: Container(
-                width: 8,
-                height: 8,
-                decoration: const BoxDecoration(
-                  color: liveRed,
-                  shape: BoxShape.circle,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: liveRed.withOpacity(.16),
+            borderRadius: BorderRadius.circular(30),
+            border: Border.all(color: liveRed.withOpacity(.65)),
+            boxShadow: [
+              BoxShadow(
+                color: liveRed.withOpacity(.22),
+                blurRadius: 10,
+                spreadRadius: 1,
+              ),
+            ],
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FadeTransition(
+                opacity: _pulse,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: const BoxDecoration(
+                    color: liveRed,
+                    shape: BoxShape.circle,
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(width: 6),
-            const Text(
-              'LIVE',
-              style: TextStyle(
-                color: liveRed,
-                fontSize: 10,
-                fontWeight: FontWeight.w900,
-                letterSpacing: .8,
+              const SizedBox(width: 6),
+              const Text(
+                'LIVE',
+                style: TextStyle(
+                  color: liveRed,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w900,
+                  letterSpacing: .8,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       );
 }

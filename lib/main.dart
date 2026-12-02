@@ -116,7 +116,7 @@ class _AnnouncementTickerState extends State<AnnouncementTicker>
 
   @override
   Widget build(BuildContext context) => Container(
-        height: 38,
+        height: 31,
         padding: const EdgeInsets.symmetric(horizontal: 9),
         decoration: BoxDecoration(
           color: const Color(0xFF142235),
@@ -461,7 +461,7 @@ class _HomePageState extends State<HomePage> {
         .where('key', isEqualTo: 'home_announcement').snapshots().listen((snapshot) {
       if (!mounted) return;
       final value = snapshot.docs.isEmpty ? '' : (snapshot.docs.first.data()['value'] ?? '').toString().trim();
-      setState(() => remoteAnnouncement = value.isNotEmpty ? value : FirebaseRemoteConfig.instance.getString('home_announcement').trim());
+      setState(() => remoteAnnouncement = snapshot.docs.isEmpty ? FirebaseRemoteConfig.instance.getString('home_announcement').trim() : value);
     }, onError: (error) => debugPrint('Announcement settings listener failed: $error'));
     _remoteConfigSubscription = FirebaseRemoteConfig.instance.onConfigUpdated.listen((_) async {
       try {
@@ -716,7 +716,7 @@ class _HomePageState extends State<HomePage> {
                           children: [
                             Container(
                               width: 38,
-                              height: 31,
+                              height: 38,
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 color: selected ? neon.withOpacity(.18) : const Color(0xFF1B293A),
@@ -996,7 +996,6 @@ class _HomePageState extends State<HomePage> {
     final startValue = m.data['startAt'];
     final startAt = startValue is Timestamp ? startValue.toDate().toLocal() : null;
     final remaining = startAt == null ? Duration.zero : startAt.difference(_clockNow);
-    final saved = favorites.contains(m.id);
     final timeLabel = startAt == null ? '' : TimeOfDay.fromDateTime(startAt).format(context);
     final dateLabel = startAt == null
         ? ''
@@ -1038,13 +1037,6 @@ class _HomePageState extends State<HomePage> {
                     child: Text(m.title.toUpperCase(), textAlign: TextAlign.center,
                       maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .5)),
-                  ),
-                  IconButton(
-                    visualDensity: VisualDensity.compact,
-                    constraints: const BoxConstraints.tightFor(width: 34, height: 34),
-                    padding: EdgeInsets.zero,
-                    onPressed: () => _toggleFavorite(m.id),
-                    icon: Icon(saved ? Icons.star : Icons.star_border, color: saved ? neon : Colors.white60, size: 20),
                   ),
                 ],
               ),

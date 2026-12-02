@@ -252,6 +252,7 @@ class _HomePageState extends State<HomePage> {
   String statusFilter = 'All';
   String searchQuery = '';
   bool showSearchBox = false;
+  bool _menuOpen = false;
   int tab = 0;
   final Set<String> favorites = {};
   StreamSubscription<RemoteConfigUpdate>? _remoteConfigSubscription;
@@ -343,8 +344,8 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Admin menu',
-          onPressed: _openAdminLogin,
+          tooltip: 'Open menu',
+          onPressed: () => setState(() => _menuOpen = !_menuOpen),
           icon: const Icon(Icons.menu_rounded, color: Colors.white),
         ),
         title: const Row(
@@ -381,7 +382,18 @@ class _HomePageState extends State<HomePage> {
           ),
         ],
       ),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      body: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          Positioned.fill(
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) {
+                if (_menuOpen && event.localPosition.dx > 286) {
+                  setState(() => _menuOpen = false);
+                }
+              },
+              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
         stream: matchesRef.snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
@@ -519,6 +531,120 @@ class _HomePageState extends State<HomePage> {
             ],
           );
         },
+              ),
+            ),
+          ),
+          AnimatedPositioned(
+            duration: const Duration(milliseconds: 240),
+            curve: Curves.easeOutCubic,
+            left: _menuOpen ? 0 : -286,
+            top: 0,
+            bottom: 0,
+            width: 286,
+            child: Material(
+              color: const Color(0xFF101D2C),
+              elevation: 16,
+              child: SafeArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(18, 24, 12, 20),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 46,
+                            height: 46,
+                            decoration: BoxDecoration(
+                              color: neon.withOpacity(.16),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(color: neon.withOpacity(.7)),
+                            ),
+                            child: const Icon(Icons.sports_soccer, color: neon, size: 27),
+                          ),
+                          const SizedBox(width: 12),
+                          const Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('GLOBAL SPORTS', style: TextStyle(fontWeight: FontWeight.w900, letterSpacing: .5)),
+                                Text('LIVE', style: TextStyle(color: neon, fontWeight: FontWeight.w900, fontSize: 11)),
+                              ],
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'Close menu',
+                            onPressed: () => setState(() => _menuOpen = false),
+                            icon: const Icon(Icons.close, color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Divider(color: Colors.white12, height: 1),
+                    Expanded(
+                      child: ListView(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        children: [
+                          _drawerItem(Icons.sensors, 'Live Matches', () {
+                            setState(() { statusFilter = 'Live'; category = 'All'; tab = 0; _menuOpen = false; });
+                          }),
+                          _drawerItem(Icons.calendar_month_outlined, 'Upcoming Matches', () {
+                            setState(() { statusFilter = 'Upcoming'; category = 'All'; tab = 0; _menuOpen = false; });
+                          }),
+                          _drawerItem(Icons.sports_cricket, 'Cricket Score', () {
+                            setState(() { category = 'Cricket'; statusFilter = 'All'; tab = 0; _menuOpen = false; });
+                          }),
+                          _drawerItem(Icons.sports_soccer, 'Football Score', () {
+                            setState(() { category = 'Football'; statusFilter = 'All'; tab = 0; _menuOpen = false; });
+                          }),
+                          _drawerItem(Icons.star_border, 'Favorites', () {
+                            setState(() { tab = 1; statusFilter = 'All'; _menuOpen = false; });
+                          }),
+                          _drawerItem(Icons.picture_in_picture_alt, 'Floating Player', () {
+                            setState(() => _menuOpen = false);
+                            _message('Floating Player-এর Android PiP সুবিধা এখনো তৈরি করা হচ্ছে।');
+                          }),
+                          const Padding(
+                            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                            child: Divider(color: Colors.white12, height: 1),
+                          ),
+                          _drawerItem(Icons.settings_outlined, 'Settings', () {
+                            setState(() => _menuOpen = false);
+                            _showAppInfo('Settings', 'প্লেয়ারের বেসিক নিয়ন্ত্রণ ভিডিও চালানোর স্ক্রিনে পাওয়া যাবে। অন্যান্য সেটিংস পরবর্তী ধাপে যুক্ত হবে।');
+                          }),
+                          _drawerItem(Icons.send_rounded, 'Telegram', () {
+                            setState(() => _menuOpen = false);
+                            _message('Telegram লিংক Admin Settings-এ যুক্ত হলে এখানে খোলা যাবে।');
+                          }),
+                          _drawerItem(Icons.support_agent, 'Contact Us', () {
+                            setState(() => _menuOpen = false);
+                            _message('যোগাযোগের ঠিকানা Admin Settings-এ যুক্ত করতে হবে।');
+                          }),
+                          _drawerItem(Icons.share_outlined, 'Share App', () {
+                            setState(() => _menuOpen = false);
+                            _message('অ্যাপের প্রকাশিত Play Store/APK লিংক যোগ হলে শেয়ার সুবিধা চালু হবে।');
+                          }),
+                          _drawerItem(Icons.system_update_alt, 'Update App', () {
+                            setState(() => _menuOpen = false);
+                            _message('নতুন APK-এর বৈধ ডাউনলোড লিংক এখনো সেট করা হয়নি।');
+                          }),
+                          _drawerItem(Icons.info_outline, 'About Us', () {
+                            setState(() => _menuOpen = false);
+                            _showAppInfo('About Global Sports Live', 'Global Sports Live — লাইভ স্পোর্টস স্ট্রিমিং অ্যাপ। এখানে কেবল অনুমোদিত স্ট্রিম লিংক ব্যবহার করা উচিত।');
+                          }),
+                        ],
+                      ),
+                    ),
+                    const Padding(
+                      padding: EdgeInsets.all(16),
+                      child: Text('Global Sports Live', textAlign: TextAlign.center, style: TextStyle(color: Colors.white38, fontSize: 11)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: const Color(0xFF111C2A),
@@ -528,6 +654,33 @@ class _HomePageState extends State<HomePage> {
         destinations: const [
           NavigationDestination(icon: Icon(Icons.sensors), selectedIcon: Icon(Icons.sensors, color: neon), label: 'Live Events'),
           NavigationDestination(icon: Icon(Icons.star_border), selectedIcon: Icon(Icons.star, color: neon), label: 'Favorites'),
+        ],
+      ),
+    );
+  }
+
+  Widget _drawerItem(IconData icon, String label, VoidCallback onTap) {
+    return ListTile(
+      dense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 18),
+      leading: Icon(icon, color: Colors.white70, size: 21),
+      title: Text(label, style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w600)),
+      onTap: onTap,
+    );
+  }
+
+  Future<void> _showAppInfo(String title, String message) async {
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: panel,
+        title: Text(title),
+        content: Text(message),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('ঠিক আছে', style: TextStyle(color: neon)),
+          ),
         ],
       ),
     );

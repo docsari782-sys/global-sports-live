@@ -1,4 +1,3 @@
-
 workflows:
   android-workflow:
     name: Global Sports Live Android
@@ -10,10 +9,54 @@ workflows:
 
     scripts:
       - name: Generate Android project files
-        script: flutter create --org com.globalsportslive --platforms=android .
+        script: |
+          flutter create --org com.globalsportslive --project-name global_sports_live --platforms=android .
+
+      - name: Configure Firebase Google Services
+        script: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          root = Path("android/build.gradle.kts")
+          app = Path("android/app/build.gradle.kts")
+          google_json = Path("android/app/google-services.json")
+
+          if not google_json.exists():
+              raise SystemExit("ERROR: google-services.json is missing!")
+
+          if not root.exists() or not app.exists():
+              raise SystemExit("ERROR: Android Gradle files not found!")
+
+          s = root.read_text()
+          plugin = 'id("com.google.gms.google-services") version "4.6.0" apply false'
+
+          if "com.google.gms.google-services" not in s:
+              if "plugins {" in s:
+                  s = s.replace("plugins {", "plugins {\n    " + plugin, 1)
+              else:
+                  s = "plugins {\n    " + plugin + "\n}\n\n" + s
+              root.write_text(s)
+
+          s = app.read_text()
+          app_plugin = 'id("com.google.gms.google-services")'
+
+          if "com.google.gms.google-services" not in s:
+              s = s.replace("plugins {", "plugins {\n    " + app_plugin, 1)
+
+          s = s.replace(
+              "minSdk = flutter.minSdkVersion",
+              "minSdk = 23"
+          )
+          app.write_text(s)
+
+          print("Firebase Gradle configuration completed.")
+          PY
 
       - name: Get Flutter packages
         script: flutter pub get
+
+      - name: Check Dart code
+        script: flutter analyze
 
       - name: Build Android APK
         script: flutter build apk --release

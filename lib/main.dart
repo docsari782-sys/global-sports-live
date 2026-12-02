@@ -1629,7 +1629,7 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
               }
               setLocal(() => saving = true);
               final parsedSources = <Map<String, String>>[];
-              for (final rawLine in streamSourcesText.text.split(RegExp(r'\\r?\n'))) {
+              for (final rawLine in streamSourcesText.text.split(RegExp(r'\r?\n'))) {
                 final line = rawLine.trim();
                 if (line.isEmpty) continue;
                 final separator = line.indexOf('|');

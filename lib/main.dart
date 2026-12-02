@@ -163,6 +163,8 @@ class MatchItem {
   String get status => (data['status'] ?? 'Upcoming').toString().trim();
   String get teamA => (data['teamA'] ?? 'Team A').toString();
   String get teamB => (data['teamB'] ?? 'Team B').toString();
+  String get teamALogoUrl => (data['teamALogoUrl'] ?? '').toString().trim();
+  String get teamBLogoUrl => (data['teamBLogoUrl'] ?? '').toString().trim();
   String get score => (data['score'] ?? '').toString();
   String get streamUrl => (data['streamUrl'] ?? '').toString();
   List<Map<String, String>> get streamSources {
@@ -750,10 +752,14 @@ class _HomePageState extends State<HomePage> {
         child: Text(text, style: const TextStyle(color: Colors.white60)),
       );
 
-  Widget _teamBadge(String team) {
+  Widget _teamBadge(String team, {String logoUrl = ''}) {
     final initials = team.trim().isEmpty
         ? '?'
         : team.trim().split(RegExp(r'\s+')).take(2).map((part) => part.isNotEmpty ? part[0] : '').join().toUpperCase();
+    Widget initialsFallback() => Text(
+          initials,
+          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
+        );
     return Container(
       width: 48,
       height: 48,
@@ -763,7 +769,17 @@ class _HomePageState extends State<HomePage> {
         color: const Color(0xFF253449),
         border: Border.all(color: Colors.white24, width: 2),
       ),
-      child: Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
+      child: logoUrl.isEmpty
+          ? initialsFallback()
+          : ClipOval(
+              child: Image.network(
+                logoUrl,
+                width: 44,
+                height: 44,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) => Center(child: initialsFallback()),
+              ),
+            ),
     );
   }
 
@@ -830,7 +846,7 @@ class _HomePageState extends State<HomePage> {
                   Expanded(
                     child: Column(
                       children: [
-                        _teamBadge(m.teamA),
+                        _teamBadge(m.teamA, logoUrl: m.teamALogoUrl),
                         const SizedBox(height: 6),
                         Text(m.teamA, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
@@ -873,7 +889,7 @@ class _HomePageState extends State<HomePage> {
                   Expanded(
                     child: Column(
                       children: [
-                        _teamBadge(m.teamB),
+                        _teamBadge(m.teamB, logoUrl: m.teamBLogoUrl),
                         const SizedBox(height: 6),
                         Text(m.teamB, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
@@ -1533,6 +1549,8 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
   final title = TextEditingController(text: item?.title ?? '');
   final teamA = TextEditingController(text: item?.teamA == 'Team A' ? '' : item?.teamA ?? '');
   final teamB = TextEditingController(text: item?.teamB == 'Team B' ? '' : item?.teamB ?? '');
+  final teamALogo = TextEditingController(text: item?.teamALogoUrl ?? '');
+  final teamBLogo = TextEditingController(text: item?.teamBLogoUrl ?? '');
   final score = TextEditingController(text: item?.score ?? '');
   final channel = TextEditingController(text: item?.channel ?? '');
   final streamSourcesText = TextEditingController(
@@ -1563,6 +1581,18 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
                 TextField(controller: teamA, decoration: const InputDecoration(labelText: 'Team A')),
                 const SizedBox(height: 9),
                 TextField(controller: teamB, decoration: const InputDecoration(labelText: 'Team B')),
+                const SizedBox(height: 9),
+                TextField(
+                  controller: teamALogo,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(labelText: 'Team A Logo URL (optional)', hintText: 'https://.../team-a-logo.png'),
+                ),
+                const SizedBox(height: 9),
+                TextField(
+                  controller: teamBLogo,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(labelText: 'Team B Logo URL (optional)', hintText: 'https://.../team-b-logo.png'),
+                ),
                 const SizedBox(height: 9),
                 TextField(controller: score, decoration: const InputDecoration(labelText: 'Score (optional)')),
                 const SizedBox(height: 9),
@@ -1657,6 +1687,8 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
                 'title': title.text.trim(),
                 'teamA': teamA.text.trim(),
                 'teamB': teamB.text.trim(),
+                'teamALogoUrl': teamALogo.text.trim(),
+                'teamBLogoUrl': teamBLogo.text.trim(),
                 'score': score.text.trim(),
                 'sport': sport,
                 'status': status,

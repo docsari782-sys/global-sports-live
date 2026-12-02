@@ -529,6 +529,15 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
+  Future<void> _openContact() async {
+    final url = await _settingValue('contactUrl');
+    if (url.isNotEmpty) {
+      await _openAdminUrl('contactUrl', 'Contact');
+    } else {
+      await _showAdminText('contactInfo', 'Contact Us');
+    }
+  }
+
   Future<void> _shareApp() async {
     try {
       final link = await _settingValue('shareUrl');
@@ -855,7 +864,7 @@ class _HomePageState extends State<HomePage> {
                           }),
                           _drawerItem(Icons.support_agent, 'Contact Us', () {
                             setState(() => _menuOpen = false);
-                            _openAdminUrl('contactUrl', 'Contact');
+                            _openContact();
                           }),
                           _drawerItem(Icons.share_outlined, 'Share App', () {
                             setState(() => _menuOpen = false);
@@ -1153,7 +1162,8 @@ class _HomePageState extends State<HomePage> {
 }
 
 class MultiViewPage extends StatelessWidget {
-  const MultiViewPage({super.key});
+  const MultiViewPage({super.key, this.primaryMatch});
+  final MatchItem? primaryMatch;
 
   @override
   Widget build(BuildContext context) {
@@ -1168,12 +1178,17 @@ class MultiViewPage extends StatelessWidget {
           if (!snapshot.hasData) {
             return const Center(child: CircularProgressIndicator(color: neon));
           }
-          final liveMatches = snapshot.data!.docs
+          final available = snapshot.data!.docs
               .map((doc) => MatchItem(doc.id, doc.data()))
               .where((match) => match.streamSources.isNotEmpty)
-              .take(4)
               .toList();
-          if (liveMatches.isEmpty) {
+          final liveMatches = <MatchItem>[];
+          if (primaryMatch != null && primaryMatch!.streamSources.isNotEmpty) {
+            liveMatches.add(primaryMatch!);
+          }
+          liveMatches.addAll(available.where((match) => match.id != primaryMatch?.id));
+          final selectedMatches = liveMatches.take(4).toList();
+          if (selectedMatches.isEmpty) {
             return const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
@@ -1186,19 +1201,19 @@ class MultiViewPage extends StatelessWidget {
             children: [
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
-                child: Text('একসঙ্গে সর্বোচ্চ ${liveMatches.length}টি লাইভ স্ট্রিম', style: const TextStyle(color: neon, fontWeight: FontWeight.w800)),
+                child: Text('একসঙ্গে সর্বোচ্চ ${selectedMatches.length}টি ভিডিও', style: const TextStyle(color: neon, fontWeight: FontWeight.w800)),
               ),
               Expanded(
                 child: GridView.builder(
                   padding: const EdgeInsets.all(8),
-                  itemCount: liveMatches.length,
+                  itemCount: selectedMatches.length,
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: 2,
                     crossAxisSpacing: 8,
                     mainAxisSpacing: 8,
                     childAspectRatio: 1.12,
                   ),
-                  itemBuilder: (context, index) => MultiViewTile(match: liveMatches[index]),
+                  itemBuilder: (context, index) => MultiViewTile(match: selectedMatches[index]),
                 ),
               ),
             ],
@@ -1629,10 +1644,122 @@ class AdminPage extends StatelessWidget {
             const MatchAdminTab(),
             CollectionAdminTab(collection: 'channels', title: 'Channel', fields: const ['name', 'country', 'countryCode', 'logoUrl', 'streamUrl', 'description']),
             CollectionAdminTab(collection: 'banners', title: 'Banner', fields: const ['title', 'imageUrl', 'targetUrl', 'active']),
-            CollectionAdminTab(collection: 'settings', title: 'Setting', fields: const ['key', 'value', 'description']),
+            const AppSettingsAdminTab(),
           ]),
         ),
       );
+}
+
+class AppSettingsAdminTab extends StatefulWidget {
+  const AppSettingsAdminTab({super.key});
+
+  @override
+  State<AppSettingsAdminTab> createState() => _AppSettingsAdminTabState();
+}
+
+class _AppSettingsAdminTabState extends State<AppSettingsAdminTab> {
+  static const Map<String, String> labels = {
+    'home_announcement': 'Home Update Announcement',
+    'telegramUrl': 'Telegram Channel / Group URL',
+    'contactUrl': 'Contact Link URL (optional)',
+    'contactInfo': 'Contact Information',
+    'about': 'About App',
+    'copyright': 'Copyright Information',
+    'shareUrl': 'App Share / Download URL',
+    'updateUrl': 'App Update URL',
+  };
+  final Map<String, TextEditingController> controllers = {
+    for (final key in labels.keys) key: TextEditingController(),
+  };
+  bool loading = true;
+  bool saving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final docs = await FirebaseFirestore.instance.collection('settings').get();
+      for (final doc in docs.docs) {
+        final data = doc.data();
+        final key = (data['key'] ?? '').toString();
+        if (controllers.containsKey(key)) {
+          controllers[key]!.text = (data['value'] ?? '').toString();
+        }
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Settings load failed: $error')));
+    } finally {
+      if (mounted) setState(() => loading = false);
+    }
+  }
+
+  Future<void> _save() async {
+    setState(() => saving = true);
+    try {
+      final collection = FirebaseFirestore.instance.collection('settings');
+      for (final entry in controllers.entries) {
+        final found = await collection.where('key', isEqualTo: entry.key).limit(1).get();
+        final data = {
+          'key': entry.key,
+          'value': entry.value.text.trim(),
+          'description': labels[entry.key],
+          'updatedAt': FieldValue.serverTimestamp(),
+        };
+        if (found.docs.isEmpty) {
+          await collection.add({...data, 'createdAt': FieldValue.serverTimestamp()});
+        } else {
+          await collection.doc(found.docs.first.id).update(data);
+        }
+      }
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Settings saved')));
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Settings save failed: $error')));
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final controller in controllers.values) {
+      controller.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (loading) return const Center(child: CircularProgressIndicator(color: neon));
+    return Scaffold(
+      backgroundColor: bg,
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 14, 14, 90),
+        children: [
+          const Text('এখান থেকে Home Announcement, Telegram, Contact, About ও Copyright-এর লেখা/লিংক নিয়ন্ত্রণ করুন।', style: TextStyle(color: Colors.white70, fontSize: 12)),
+          const SizedBox(height: 12),
+          for (final entry in labels.entries) ...[
+            TextField(
+              controller: controllers[entry.key],
+              minLines: entry.key == 'about' || entry.key == 'copyright' || entry.key == 'contactInfo' || entry.key == 'home_announcement' ? 2 : 1,
+              maxLines: entry.key == 'about' || entry.key == 'copyright' || entry.key == 'contactInfo' || entry.key == 'home_announcement' ? 5 : 1,
+              keyboardType: entry.key.toLowerCase().contains('url') ? TextInputType.url : TextInputType.multiline,
+              decoration: InputDecoration(labelText: entry.value, alignLabelWithHint: true),
+            ),
+            const SizedBox(height: 10),
+          ],
+          ElevatedButton.icon(
+            onPressed: saving ? null : _save,
+            icon: saving ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.black)) : const Icon(Icons.save),
+            label: const Text('SAVE ALL SETTINGS'),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class MatchAdminTab extends StatelessWidget {
@@ -2097,6 +2224,18 @@ class _PlayerPageState extends State<PlayerPage> {
     _init();
   }
 
+  Future<void> _openMultiView() async {
+    final c = controller;
+    final wasPlaying = c != null && c.value.isInitialized && c.value.isPlaying;
+    if (wasPlaying) await c.pause();
+    if (!mounted) return;
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => MultiViewPage(primaryMatch: widget.match)));
+    if (mounted && wasPlaying && c != null && c.value.isInitialized) {
+      await c.play();
+      if (mounted) setState(() {});
+    }
+  }
+
   Future<void> _enterPictureInPicture() async {
     try {
       final c = controller;
@@ -2400,6 +2539,16 @@ class _PlayerPageState extends State<PlayerPage> {
                 style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
                 onPressed: _enterPictureInPicture,
                 icon: const Icon(Icons.picture_in_picture_alt),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              right: 54,
+              child: IconButton.filled(
+                tooltip: 'Multi-view',
+                style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
+                onPressed: _openMultiView,
+                icon: const Icon(Icons.grid_view_rounded),
               ),
             ),
             Positioned(

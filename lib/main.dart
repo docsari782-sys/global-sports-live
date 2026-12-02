@@ -129,10 +129,22 @@ class HomeScreen extends StatelessWidget {
         unselectedItemColor: Colors.white60,
         type: BottomNavigationBarType.fixed,
         items: const [
-          BottomNavigationBarItem(icon: Icon(Icons.home), label: 'Home'),
-          BottomNavigationBarItem(icon: Icon(Icons.live_tv), label: 'TV Mode'),
-          BottomNavigationBarItem(icon: Icon(Icons.category), label: 'Categories'),
-          BottomNavigationBarItem(icon: Icon(Icons.video_library), label: 'Highlights'),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.home),
+            label: 'Home',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.live_tv),
+            label: 'TV Mode',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.category),
+            label: 'Categories',
+          ),
+          BottomNavigationBarItem(
+            icon: Icon(Icons.video_library),
+            label: 'Highlights',
+          ),
         ],
       ),
     );
@@ -143,7 +155,11 @@ class SportItem extends StatelessWidget {
   final IconData icon;
   final String name;
 
-  const SportItem({super.key, required this.icon, required this.name});
+  const SportItem({
+    super.key,
+    required this.icon,
+    required this.name,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -152,7 +168,11 @@ class SportItem extends StatelessWidget {
         CircleAvatar(
           radius: 27,
           backgroundColor: const Color(0xFF203744),
-          child: Icon(icon, color: const Color(0xFF00C853), size: 27),
+          child: Icon(
+            icon,
+            color: const Color(0xFF00C853),
+            size: 27,
+          ),
         ),
         const SizedBox(height: 7),
         Text(name, style: const TextStyle(fontSize: 11)),
@@ -197,26 +217,41 @@ class MatchCard extends StatelessWidget {
             children: [
               Text(
                 tournament,
-                style: const TextStyle(color: Colors.white70, fontSize: 11),
+                style: const TextStyle(
+                  color: Colors.white70,
+                  fontSize: 11,
+                ),
               ),
               const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(team1,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
-                  const Text('VS', style: TextStyle(color: Colors.white54)),
-                  Text(team2,
-                      style: const TextStyle(fontWeight: FontWeight.bold)),
+                  Text(
+                    team1,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const Text(
+                    'VS',
+                    style: TextStyle(color: Colors.white54),
+                  ),
+                  Text(
+                    team2,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
                 ],
               ),
               const SizedBox(height: 14),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(status,
-                      style: const TextStyle(color: Color(0xFF00C853))),
-                  Text(time, style: const TextStyle(color: Colors.white70)),
+                  Text(
+                    status,
+                    style: const TextStyle(color: Color(0xFF00C853)),
+                  ),
+                  Text(
+                    time,
+                    style: const TextStyle(color: Colors.white70),
+                  ),
                 ],
               ),
             ],
@@ -236,30 +271,37 @@ class PlayerScreen extends StatefulWidget {
 
 class _PlayerScreenState extends State<PlayerScreen> {
   late VideoPlayerController _controller;
+
   bool _loading = true;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+
     _controller = VideoPlayerController.networkUrl(
       Uri.parse(
-        'https://demo.unified-streaming.com/k8s/live/stable/live.isml/.m3u8',
+        'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
       ),
     );
+
     _initializePlayer();
   }
 
   Future<void> _initializePlayer() async {
     try {
       await _controller.initialize();
+
       if (!mounted) return;
+
       setState(() {
         _loading = false;
       });
+
       await _controller.play();
     } catch (e) {
       if (!mounted) return;
+
       setState(() {
         _loading = false;
         _error = e.toString();
@@ -293,8 +335,11 @@ class _PlayerScreenState extends State<PlayerScreen> {
               else if (_error != null)
                 Column(
                   children: [
-                    const Icon(Icons.error_outline,
-                        color: Colors.red, size: 45),
+                    const Icon(
+                      Icons.error_outline,
+                      color: Colors.red,
+                      size: 45,
+                    ),
                     const SizedBox(height: 12),
                     const Text('ভিডিও চালু করা যায়নি।'),
                     const SizedBox(height: 8),
@@ -335,7 +380,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 ),
               const SizedBox(height: 20),
               const Text(
-                'এটি একটি পরীক্ষামূলক ভিডিও স্ট্রিম, আসল খেলা নয়।',
+                'এটি একটি পরীক্ষামূলক ভিডিও। আসল খেলা নয়।',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Colors.white70),
               ),

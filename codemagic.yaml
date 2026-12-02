@@ -126,9 +126,12 @@ workflows:
         script: |
           flutter analyze --no-fatal-infos
 
-      - name: Build Android APK
+      - name: Build and verify Android APK
         script: |
           flutter build apk --release
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK_PATH"
+          ls -lh "$APK_PATH"
 
     artifacts:
       - build/app/outputs/flutter-apk/*.apk

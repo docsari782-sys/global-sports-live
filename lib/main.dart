@@ -530,6 +530,9 @@ class _HomePageState extends State<HomePage> {
     final dateLabel = startAt == null
         ? ''
         : '${startAt.day.toString().padLeft(2, '0')}/${startAt.month.toString().padLeft(2, '0')}/${startAt.year}';
+    final elapsed = startAt == null ? Duration.zero : _clockNow.difference(startAt);
+    final liveElapsed = elapsed.isNegative ? Duration.zero : elapsed;
+    final elapsedLabel = '${liveElapsed.inHours.toString().padLeft(2, '0')}:${(liveElapsed.inMinutes % 60).toString().padLeft(2, '0')}:${(liveElapsed.inSeconds % 60).toString().padLeft(2, '0')}';
     final countdown = remaining.isNegative
         ? 'Starting now'
         : 'Starts in ${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}';
@@ -593,10 +596,20 @@ class _HomePageState extends State<HomePage> {
                       children: [
                         if (isLive) ...[
                           const LiveIndicator(),
-                          if (m.score.isNotEmpty) ...[
+                          if (startAt != null) ...[
+                            const SizedBox(height: 4),
+                            Text(timeLabel, textAlign: TextAlign.center,
+                              style: const TextStyle(color: Color(0xFF55C9FF), fontSize: 17, fontWeight: FontWeight.w900)),
+                            Text(dateLabel, textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white60, fontSize: 10)),
                             const SizedBox(height: 5),
+                            Text(elapsedLabel, textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13)),
+                          ],
+                          if (m.score.isNotEmpty) ...[
+                            const SizedBox(height: 4),
                             Text(m.score, textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold)),
+                              style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold)),
                           ],
                         ] else if (isUpcoming && startAt != null) ...[
                           Text(timeLabel, textAlign: TextAlign.center,

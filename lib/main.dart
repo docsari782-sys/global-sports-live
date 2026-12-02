@@ -438,7 +438,7 @@ class _HomePageState extends State<HomePage> {
 
   Future<bool> isAdmin(String uid) async {
     final doc = await FirebaseFirestore.instance.collection('admins').doc(uid).get();
-    return doc.exists && (doc.data()?['role']?.toString().toLowerCase() == 'admin');
+    return doc.exists && ((doc.data() != null ? doc.data()!['role'] : null)?.toString().toLowerCase() == 'admin');
   }
 
   void _message(String s) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(s)));
@@ -645,7 +645,7 @@ class CollectionAdminTab extends StatelessWidget {
 
   Future<void> _edit(BuildContext context, {String? id, Map<String, dynamic>? initial}) async {
     final controllers = <String, TextEditingController>{
-      for (final field in fields) TextEditingController(text: initial?[field]?.toString() ?? '')
+      for (final field in fields) TextEditingController(text: (initial != null ? initial[field]?.toString() : null) ?? '')
     };
     bool saving = false;
     try {

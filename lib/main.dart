@@ -1449,11 +1449,11 @@ class _PlayerPageState extends State<PlayerPage> {
     try {
       final c = controller;
       final ratio = c != null && c.value.isInitialized ? c.value.aspectRatio : 16 / 9;
-      final width = (ratio * 1000).round().clamp(1, 1000);
-      const height = 1000;
+      final aspectWidth = ratio >= 1 ? 16 : (ratio * 16).round().clamp(1, 16);
+      final aspectHeight = ratio >= 1 ? (16 / ratio).round().clamp(1, 16) : 16;
       final entered = await pipChannel.invokeMethod<bool>(
         'enterPictureInPicture',
-        {'aspectWidth': width, 'aspectHeight': height},
+        {'aspectWidth': aspectWidth, 'aspectHeight': aspectHeight},
       );
       if (entered != true && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(

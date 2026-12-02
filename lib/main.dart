@@ -101,6 +101,7 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   String category = 'All';
+  String searchQuery = '';
   int tab = 0;
   final Set<String> favorites = {};
   StreamSubscription<RemoteConfigUpdate>? _remoteConfigSubscription;
@@ -194,7 +195,10 @@ class _HomePageState extends State<HomePage> {
           final filtered = all.where((m) {
             final catOk = category == 'All' || m.sport.toLowerCase() == category.toLowerCase();
             final favOk = tab != 1 || favorites.contains(m.id);
-            return catOk && favOk;
+            final q = searchQuery.trim().toLowerCase();
+            final searchOk = q.isEmpty || [m.title, m.teamA, m.teamB, m.sport, m.channel]
+                .any((value) => value.toLowerCase().contains(q));
+            return catOk && favOk && searchOk;
           }).toList();
           final live = filtered.where((m) => m.status.toLowerCase() == 'live').toList();
           final upcoming = filtered.where((m) => m.status.toLowerCase() == 'upcoming').toList();
@@ -218,6 +222,21 @@ class _HomePageState extends State<HomePage> {
               ],
               const SizedBox(height: 22),
               _sectionTitle(tab == 1 ? 'YOUR FAVOURITES' : 'SPORTS', 'Choose your game'),
+              const SizedBox(height: 12),
+              TextField(
+                onChanged: (value) => setState(() => searchQuery = value),
+                decoration: InputDecoration(
+                  hintText: 'Search matches, teams, sports or channels',
+                  prefixIcon: const Icon(Icons.search, color: neon),
+                  suffixIcon: searchQuery.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear search',
+                          onPressed: () => setState(() => searchQuery = ''),
+                          icon: const Icon(Icons.close),
+                        ),
+                ),
+              ),
               const SizedBox(height: 12),
               SizedBox(
                 height: 42,
@@ -291,7 +310,7 @@ class _HomePageState extends State<HomePage> {
           children: [
             Text('THE WORLD OF SPORTS', style: TextStyle(color: neon, fontSize: 11, letterSpacing: 2, fontWeight: FontWeight.w900)),
             SizedBox(height: 9),
-            Text('Every game.\\nOne destination.', style: TextStyle(fontSize: 28, height: 1.08, fontWeight: FontWeight.w900)),
+            Text('Every game.\nOne destination.', style: TextStyle(fontSize: 28, height: 1.08, fontWeight: FontWeight.w900)),
             SizedBox(height: 10),
             Text('Live scores, fixtures and authorised streams.', style: TextStyle(color: Colors.white70)),
           ],
@@ -346,6 +365,19 @@ class _HomePageState extends State<HomePage> {
                 ],
               ),
               const SizedBox(height: 10),
+              if (m.imageUrl.isNotEmpty) ...[
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.network(
+                    m.imageUrl,
+                    width: double.infinity,
+                    height: 150,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               Text(m.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
               const SizedBox(height: 8),
               Row(

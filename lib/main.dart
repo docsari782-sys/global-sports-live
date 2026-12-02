@@ -1627,9 +1627,17 @@ class _PlayerPageState extends State<PlayerPage> {
   Future<void> _enterPictureInPicture() async {
     try {
       final c = controller;
-      final ratio = c != null && c.value.isInitialized ? c.value.aspectRatio : 16 / 9;
-      final aspectWidth = ratio >= 1 ? 16 : (ratio * 16).round().clamp(1, 16);
-      final aspectHeight = ratio >= 1 ? (16 / ratio).round().clamp(1, 16) : 16;
+      if (c == null || !c.value.isInitialized) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('আগে ভিডিও চালু করুন, তারপর Floating Player ব্যবহার করুন।')),
+          );
+        }
+        return;
+      }
+      final ratio = c.value.aspectRatio;
+      final aspectWidth = (ratio >= 1 ? 16 : (ratio * 16).round().clamp(1, 16)).toInt();
+      final aspectHeight = (ratio >= 1 ? (16 / ratio).round().clamp(1, 16) : 16).toInt();
       final entered = await pipChannel.invokeMethod<bool>(
         'enterPictureInPicture',
         {'aspectWidth': aspectWidth, 'aspectHeight': aspectHeight},

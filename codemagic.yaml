@@ -118,8 +118,8 @@ workflows:
 
           # Confirm the Java runtime Gradle will actually use is Java 21.
           GRADLE_VERSION_OUTPUT="$(cd android && ./gradlew --version 2>&1)"
-          printf '%s\\n' "$GRADLE_VERSION_OUTPUT"
-          if ! printf '%s\\n' "$GRADLE_VERSION_OUTPUT" | grep -Eq 'JVM:.*21([.+-]|$)'; then
+          printf '%s\n' "$GRADLE_VERSION_OUTPUT"
+          if ! printf '%s\n' "$GRADLE_VERSION_OUTPUT" | grep -Eq 'JVM:.*21([.+-]|$)'; then
             echo "ERROR: Gradle is not running on Java 21. Stop before the APK build."
             exit 1
           fi
@@ -129,7 +129,7 @@ workflows:
           import subprocess
 
           output = subprocess.check_output(["flutter", "--version"], text=True)
-          match = re.search(r"Flutter (\\d+)\\.(\\d+)\\.(\\d+)", output)
+          match = re.search(r"Flutter (\d+)\.(\d+)\.(\d+)", output)
 
           if not match:
               raise SystemExit("ERROR: Flutter version not detected")

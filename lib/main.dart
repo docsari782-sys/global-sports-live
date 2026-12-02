@@ -9,10 +9,10 @@ import 'package:flutter/services.dart';
 import 'package:video_player/video_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const neon = Color(0xFFB7FF00);
+const neon = Color(0xFFFF8738);
 const liveRed = Color(0xFFFF3030);
-const bg = Color(0xFF080B08);
-const panel = Color(0xFF151A14);
+const bg = Color(0xFF081321);
+const panel = Color(0xFF142235);
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -74,6 +74,81 @@ class GlobalSportsLiveApp extends StatelessWidget {
           ),
         ),
         home: const HomePage(),
+      );
+}
+
+class AnnouncementTicker extends StatefulWidget {
+  const AnnouncementTicker({super.key, required this.message});
+  final String message;
+
+  @override
+  State<AnnouncementTicker> createState() => _AnnouncementTickerState();
+}
+
+class _AnnouncementTickerState extends State<AnnouncementTicker>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: (widget.message.length * 115).clamp(7000, 24000)),
+  )..repeat();
+
+  @override
+  void didUpdateWidget(covariant AnnouncementTicker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.message != widget.message) {
+      _controller.duration = Duration(milliseconds: (widget.message.length * 115).clamp(7000, 24000));
+      _controller
+        ..reset()
+        ..repeat();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+        height: 38,
+        padding: const EdgeInsets.symmetric(horizontal: 9),
+        decoration: BoxDecoration(
+          color: const Color(0xFF142235),
+          borderRadius: BorderRadius.circular(9),
+          border: Border.all(color: neon.withOpacity(.8)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.campaign_rounded, color: neon, size: 17),
+            const SizedBox(width: 8),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final painter = TextPainter(
+                    text: TextSpan(text: widget.message, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                  )..layout();
+                  final textWidth = painter.width;
+                  return ClipRect(
+                    child: AnimatedBuilder(
+                      animation: _controller,
+                      builder: (context, child) => Transform.translate(
+                        offset: Offset(constraints.maxWidth - _controller.value * (constraints.maxWidth + textWidth), 0),
+                        child: child,
+                      ),
+                      child: SizedBox(
+                        width: textWidth,
+                        child: Text(widget.message, maxLines: 1, softWrap: false, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       );
 }
 
@@ -343,17 +418,8 @@ class _HomePageState extends State<HomePage> {
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 26),
             children: [
               if (remoteAnnouncement.isNotEmpty) ...[
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF182638),
-                    borderRadius: BorderRadius.circular(14),
-                    border: Border.all(color: neon.withOpacity(.35)),
-                  ),
-                  child: Text(remoteAnnouncement, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-                ),
-                const SizedBox(height: 12),
+                AnnouncementTicker(message: remoteAnnouncement),
+                const SizedBox(height: 10),
               ],
               SizedBox(
                 height: 76,
@@ -471,17 +537,20 @@ class _HomePageState extends State<HomePage> {
     final selected = statusFilter == value;
     final color = value == 'Live' ? liveRed : neon;
     return Padding(
-      padding: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.only(right: 6),
       child: OutlinedButton(
         onPressed: () => setState(() => statusFilter = value),
         style: OutlinedButton.styleFrom(
+          minimumSize: const Size(0, 30),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          visualDensity: VisualDensity.compact,
           backgroundColor: selected ? color.withOpacity(.18) : Colors.transparent,
           foregroundColor: selected ? color : Colors.white70,
-          side: BorderSide(color: selected ? color : Colors.white24, width: selected ? 1.5 : 1),
+          side: BorderSide(color: selected ? color : Colors.white24, width: selected ? 1.4 : 1),
           shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
         ),
-        child: Text('${value == 'Today' ? "Today's" : value} ($count)', style: const TextStyle(fontWeight: FontWeight.w700)),
+        child: Text('$value ($count)', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
       ),
     );
   }

@@ -1263,6 +1263,7 @@ Future<void> showMatchEditor(BuildContext context, {MatchItem? item}) async {
 class PlayerPage extends StatefulWidget {
   const PlayerPage({super.key, required this.match});
   final MatchItem match;
+
   @override
   State<PlayerPage> createState() => _PlayerPageState();
 }
@@ -1271,15 +1272,9 @@ class _PlayerPageState extends State<PlayerPage> {
   VideoPlayerController? controller;
   String? error;
   bool isFullscreen = false;
+  bool isLoading = true;
   double volume = 1.0;
-
-  Future<void> _setVolume(double value) async {
-    final c = controller;
-    if (c == null) return;
-    final safeValue = value.clamp(0.0, 1.0).toDouble();
-    await c.setVolume(safeValue);
-    if (mounted) setState(() => volume = safeValue);
-  }
+  bool _reportedPlayerError = false;
 
   @override
   void initState() {
@@ -1288,108 +1283,219 @@ class _PlayerPageState extends State<PlayerPage> {
   }
 
   Future<void> _init() async {
+    final oldController = controller;
+    if (oldController != null) {
+      oldController.removeListener(_onControllerChanged);
+      controller = null;
+      await oldController.dispose();
+    }
+    if (!mounted) return;
+    setState(() {
+      isLoading = true;
+      error = null;
+      _reportedPlayerError = false;
+    });
+
+    VideoPlayerController? nextController;
     try {
-      final c = VideoPlayerController.networkUrl(Uri.parse(widget.match.streamUrl));
-      controller = c;
-      await c.initialize();
-      await c.play();
+      final uri = Uri.tryParse(widget.match.streamUrl.trim());
+      if (uri == null ||
+          !uri.hasScheme ||
+          (uri.scheme != 'http' && uri.scheme != 'https') ||
+          uri.host.isEmpty) {
+        throw const FormatException('Invalid stream URL. Use a valid HTTP or HTTPS stream link.');
+      }
+
+      nextController = VideoPlayerController.networkUrl(uri);
+      controller = nextController;
+      nextController.addListener(_onControllerChanged);
+      await nextController.initialize().timeout(
+        const Duration(seconds: 35),
+        onTimeout: () => throw TimeoutException('Stream connection timed out. Please try again.'),
+      );
+
+      if (!mounted || controller != nextController) {
+        nextController.removeListener(_onControllerChanged);
+        await nextController.dispose();
+        return;
+      }
+      await nextController.setVolume(volume);
+      await nextController.play();
+      if (mounted) setState(() => isLoading = false);
+    } catch (e) {
+      if (nextController != null) {
+        nextController.removeListener(_onControllerChanged);
+        if (identical(controller, nextController)) controller = null;
+        await nextController.dispose();
+      }
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+          error = e is TimeoutException
+              ? e.message
+              : 'Stream চালু করা যায়নি। লিংক, ইন্টারনেট অথবা স্ট্রিমের অনুমতি পরীক্ষা করুন।';
+        });
+      }
+    }
+  }
+
+  void _onControllerChanged() {
+    final c = controller;
+    if (!mounted || c == null || !c.value.hasError || _reportedPlayerError) return;
+    _reportedPlayerError = true;
+    setState(() {
+      isLoading = false;
+      error = c.value.errorDescription ?? 'ভিডিও চালাতে সমস্যা হয়েছে। আবার চেষ্টা করুন।';
+    });
+  }
+
+  Future<void> _setVolume(double value) async {
+    final c = controller;
+    if (c == null || !c.value.isInitialized) return;
+    final safeValue = value.clamp(0.0, 1.0).toDouble();
+    try {
+      await c.setVolume(safeValue);
+      if (mounted) setState(() => volume = safeValue);
+    } catch (e) {
+      if (mounted) setState(() => error = 'সাউন্ড নিয়ন্ত্রণ করা যায়নি: $e');
+    }
+  }
+
+  Future<void> _togglePlayback() async {
+    final c = controller;
+    if (c == null || !c.value.isInitialized) return;
+    try {
+      if (c.value.isPlaying) {
+        await c.pause();
+      } else {
+        await c.play();
+      }
       if (mounted) setState(() {});
     } catch (e) {
-      if (mounted) setState(() => error = 'Stream could not be played. Check the URL and stream permission.');
+      if (mounted) setState(() => error = 'ভিডিও চালু/বন্ধ করা যায়নি: $e');
     }
   }
 
   Future<void> _toggleFullscreen() async {
-    if (isFullscreen) {
-      await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    } else {
-      await SystemChrome.setPreferredOrientations(const [
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
-      await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    try {
+      if (isFullscreen) {
+        await SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+      } else {
+        await SystemChrome.setPreferredOrientations(const [
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ]);
+        await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+      }
+      if (mounted) setState(() => isFullscreen = !isFullscreen);
+    } catch (e) {
+      if (mounted) setState(() => error = 'Full screen চালু করা যায়নি: $e');
     }
-    if (mounted) setState(() => isFullscreen = !isFullscreen);
   }
 
   @override
   void dispose() {
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-    controller?.dispose();
+    final c = controller;
+    if (c != null) {
+      c.removeListener(_onControllerChanged);
+      c.dispose();
+    }
     super.dispose();
   }
 
   Widget _videoView() {
     final c = controller;
+    final ready = c != null && c.value.isInitialized;
     return AspectRatio(
-      aspectRatio: c != null && c.value.isInitialized ? c.value.aspectRatio : 16 / 9,
+      aspectRatio: ready ? c.value.aspectRatio : 16 / 9,
       child: Container(
         color: Colors.black,
         alignment: Alignment.center,
-        child: error != null
-            ? Padding(padding: const EdgeInsets.all(16), child: Text(error!, textAlign: TextAlign.center))
-            : c == null || !c.value.isInitialized
-                ? const CircularProgressIndicator(color: neon)
-                : Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      Center(child: VideoPlayer(c)),
-                      Positioned(
-                        left: 10,
-                        right: 10,
-                        bottom: 12,
-                        child: Row(
-                          children: [
-                            IconButton(
-                              tooltip: volume == 0 ? 'Unmute' : 'Mute',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () => _setVolume(volume == 0 ? 1 : 0),
-                              icon: Icon(volume == 0 ? Icons.volume_off : Icons.volume_up, color: Colors.white),
-                            ),
-                            Expanded(
-                              child: Slider(
-                                value: volume,
-                                min: 0,
-                                max: 1,
-                                onChanged: _setVolume,
-                                activeColor: neon,
-                                inactiveColor: Colors.white30,
-                              ),
-                            ),
-                          ],
-                        ),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (ready)
+              Center(child: VideoPlayer(c))
+            else
+              const SizedBox.expand(),
+            if (error != null)
+              Container(
+                color: Colors.black87,
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(Icons.error_outline, color: Colors.orangeAccent, size: 34),
+                    const SizedBox(height: 9),
+                    Text(error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      onPressed: isLoading ? null : _init,
+                      icon: const Icon(Icons.refresh),
+                      label: const Text('আবার চেষ্টা করুন'),
+                    ),
+                  ],
+                ),
+              )
+            else if (isLoading || (ready && c.value.isBuffering))
+              const Center(child: CircularProgressIndicator(color: neon)),
+            if (ready && error == null) ...[
+              Positioned(
+                left: 10,
+                right: 10,
+                bottom: 12,
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: volume == 0 ? 'Unmute' : 'Mute',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () => _setVolume(volume == 0 ? 1 : 0),
+                      icon: Icon(volume == 0 ? Icons.volume_off : Icons.volume_up, color: Colors.white),
+                    ),
+                    Expanded(
+                      child: Slider(
+                        value: volume,
+                        min: 0,
+                        max: 1,
+                        onChanged: _setVolume,
+                        activeColor: neon,
+                        inactiveColor: Colors.white30,
                       ),
-                      Positioned(
-                        left: 0,
-                        right: 0,
-                        bottom: 0,
-                        child: VideoProgressIndicator(c, allowScrubbing: true),
-                      ),
-                      Center(
-                        child: IconButton.filled(
-                          onPressed: () => setState(() {
-                            c.value.isPlaying ? c.pause() : c.play();
-                          }),
-                          icon: Icon(c.value.isPlaying ? Icons.pause : Icons.play_arrow),
-                        ),
-                      ),
-                      Positioned(
-                        top: 8,
-                        right: 8,
-                        child: IconButton.filled(
-                          tooltip: isFullscreen ? 'Exit full screen' : 'Full screen',
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.black54,
-                            foregroundColor: Colors.white,
-                          ),
-                          onPressed: _toggleFullscreen,
-                          icon: Icon(isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 0,
+                right: 0,
+                bottom: 0,
+                child: VideoProgressIndicator(c, allowScrubbing: true),
+              ),
+              Center(
+                child: IconButton.filled(
+                  onPressed: _togglePlayback,
+                  icon: Icon(c.value.isPlaying ? Icons.pause : Icons.play_arrow),
+                ),
+              ),
+            ],
+            Positioned(
+              top: 8,
+              right: 8,
+              child: IconButton.filled(
+                tooltip: isFullscreen ? 'Exit full screen' : 'Full screen',
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.black54,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: _toggleFullscreen,
+                icon: Icon(isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1415,6 +1521,11 @@ class _PlayerPageState extends State<PlayerPage> {
             const SizedBox(height: 8),
             Text('${widget.match.teamA}  ${widget.match.score.isEmpty ? 'vs' : widget.match.score}  ${widget.match.teamB}', style: const TextStyle(color: neon, fontWeight: FontWeight.bold)),
             const SizedBox(height: 10),
+            Text(
+              widget.match.channel.isEmpty ? 'লাইভ স্ট্রিম' : 'Channel: ${widget.match.channel}',
+              style: const TextStyle(color: Colors.white60, fontSize: 12),
+            ),
+            const SizedBox(height: 8),
             const Text('Only use streams you own or are licensed to display.', style: TextStyle(color: Colors.white54, fontSize: 12)),
           ],
         ),

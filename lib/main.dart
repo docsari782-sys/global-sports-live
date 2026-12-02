@@ -13,6 +13,7 @@ const neon = Color(0xFFFF8738);
 const liveRed = Color(0xFFFF3030);
 const bg = Color(0xFF081321);
 const panel = Color(0xFF142235);
+const pipChannel = MethodChannel('global_sports_live/pip');
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -1431,11 +1432,47 @@ class _PlayerPageState extends State<PlayerPage> {
   bool isLoading = true;
   double volume = 1.0;
   bool _reportedPlayerError = false;
+  bool _isPipMode = false;
 
   @override
   void initState() {
     super.initState();
+    pipChannel.setMethodCallHandler((call) async {
+      if (call.method == 'pipModeChanged' && mounted) {
+        setState(() => _isPipMode = call.arguments == true);
+      }
+    });
     _init();
+  }
+
+  Future<void> _enterPictureInPicture() async {
+    try {
+      final c = controller;
+      final ratio = c != null && c.value.isInitialized ? c.value.aspectRatio : 16 / 9;
+      final width = (ratio * 1000).round().clamp(1, 1000);
+      const height = 1000;
+      final entered = await pipChannel.invokeMethod<bool>(
+        'enterPictureInPicture',
+        {'aspectWidth': width, 'aspectHeight': height},
+      );
+      if (entered != true && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('এই ডিভাইসে Floating Player চালু করা যায়নি।')),
+        );
+      }
+    } on PlatformException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.message ?? 'Floating Player সমর্থিত নয়।')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Floating Player চালু করা যায়নি: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _init() async {
@@ -1552,6 +1589,7 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   void dispose() {
+    pipChannel.setMethodCallHandler(null);
     SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     final c = controller;
@@ -1639,6 +1677,19 @@ class _PlayerPageState extends State<PlayerPage> {
             ],
             Positioned(
               top: 8,
+              left: 8,
+              child: IconButton.filled(
+                tooltip: 'Floating Player',
+                style: IconButton.styleFrom(
+                  backgroundColor: Colors.black54,
+                  foregroundColor: Colors.white,
+                ),
+                onPressed: _enterPictureInPicture,
+                icon: const Icon(Icons.picture_in_picture_alt),
+              ),
+            ),
+            Positioned(
+              top: 8,
               right: 8,
               child: IconButton.filled(
                 tooltip: isFullscreen ? 'Exit full screen' : 'Full screen',
@@ -1658,6 +1709,9 @@ class _PlayerPageState extends State<PlayerPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (_isPipMode) {
+      return Scaffold(backgroundColor: Colors.black, body: Center(child: _videoView()));
+    }
     if (isFullscreen) {
       return Scaffold(
         backgroundColor: Colors.black,

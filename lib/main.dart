@@ -475,7 +475,7 @@ class _HomePageState extends State<HomePage> {
                   remaining == null || remaining.isNegative
                       ? 'Starting now'
                       : 'Starts in ${remaining.inHours.toString().padLeft(2, '0')}:${(remaining.inMinutes % 60).toString().padLeft(2, '0')}:${(remaining.inSeconds % 60).toString().padLeft(2, '0')}',
-                  style: const TextStyle(color: neon, fontSize: 14, fontWeight: FontWeight.w900, fontFeatures: [FontFeature.tabularFigures()]),
+                  style: const TextStyle(color: neon, fontSize: 14, fontWeight: FontWeight.w900),
                 ),
               ],
               if (m.channel.isNotEmpty) ...[

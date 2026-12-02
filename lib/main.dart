@@ -93,6 +93,65 @@ class MatchItem {
   String get channel => (data['channel'] ?? '').toString();
 }
 
+class LiveIndicator extends StatefulWidget {
+  const LiveIndicator({super.key});
+
+  @override
+  State<LiveIndicator> createState() => _LiveIndicatorState();
+}
+
+class _LiveIndicatorState extends State<LiveIndicator>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 850),
+    lowerBound: 0.25,
+    upperBound: 1,
+  )..repeat(reverse: true);
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: liveRed.withOpacity(.16),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: liveRed.withOpacity(.55)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FadeTransition(
+              opacity: _pulse,
+              child: Container(
+                width: 8,
+                height: 8,
+                decoration: const BoxDecoration(
+                  color: liveRed,
+                  shape: BoxShape.circle,
+                ),
+              ),
+            ),
+            const SizedBox(width: 6),
+            const Text(
+              'LIVE',
+              style: TextStyle(
+                color: liveRed,
+                fontSize: 10,
+                fontWeight: FontWeight.w900,
+                letterSpacing: .8,
+              ),
+            ),
+          ],
+        ),
+      );
+}
+
 final matchesRef = FirebaseFirestore.instance.collection('matches');
 
 class HomePage extends StatefulWidget {
@@ -358,7 +417,7 @@ class _HomePageState extends State<HomePage> {
                 children: [
                   _pill(m.sport.toUpperCase()),
                   const Spacer(),
-                  if (isLive) _pill('● LIVE', red: true),
+                  if (isLive) const LiveIndicator(),
                   IconButton(
                     visualDensity: VisualDensity.compact,
                     onPressed: () => _toggleFavorite(m.id),

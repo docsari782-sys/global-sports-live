@@ -222,6 +222,29 @@ class _HomePageState extends State<HomePage> {
     remoteAnnouncement = FirebaseRemoteConfig.instance.getString('home_announcement').trim();
   }
 
+  bool _refreshing = false;
+
+  Future<void> _refreshMatches() async {
+    if (_refreshing) return;
+    setState(() => _refreshing = true);
+    try {
+      await matchesRef.get(const GetOptions(source: Source.server));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Matches refreshed')),
+        );
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Refresh failed: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
+
   Future<void> _toggleFavorite(String matchId) async {
     setState(() {
       if (!favorites.add(matchId)) favorites.remove(matchId);
@@ -267,8 +290,14 @@ class _HomePageState extends State<HomePage> {
           ),
           IconButton(
             tooltip: 'Refresh matches',
-            onPressed: () => setState(() {}),
-            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _refreshing ? null : _refreshMatches,
+            icon: _refreshing
+                ? const SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2, color: neon),
+                  )
+                : const Icon(Icons.refresh_rounded),
           ),
           IconButton(
             tooltip: 'Search matches',

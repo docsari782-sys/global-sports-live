@@ -1009,7 +1009,6 @@ class _MultiViewTileState extends State<MultiViewTile> {
   VideoPlayerController? _controller;
   String? _error;
   bool _muted = true;
-  bool _loading = true;
   bool _switching = false;
   int _sourceIndex = 0;
   Timer? _bufferWatchdog;
@@ -1030,7 +1029,6 @@ class _MultiViewTileState extends State<MultiViewTile> {
     await old?.dispose();
     if (!mounted) return;
     setState(() {
-      _loading = true;
       _error = null;
       _sourceIndex = 0;
       _switching = false;
@@ -1074,7 +1072,6 @@ class _MultiViewTileState extends State<MultiViewTile> {
     }
     if (mounted) {
       setState(() {
-        _loading = false;
         _switching = false;
         _error = 'সব Stream Provider ব্যর্থ হয়েছে';
       });

@@ -1007,7 +1007,6 @@ class _HomePageState extends State<HomePage> {
         : '${startAt.day.toString().padLeft(2, '0')}/${startAt.month.toString().padLeft(2, '0')}/${startAt.year}';
     final finishedValue = m.data['finishedAt'];
     final updatedValue = m.data['updatedAt'];
-    final isFinished = m.status.toLowerCase() == 'finished';
     final timerEnd = isFinished
         ? (finishedValue is Timestamp
             ? finishedValue.toDate().toLocal()

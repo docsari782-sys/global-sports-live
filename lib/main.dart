@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -267,6 +269,165 @@ class HomePage extends StatefulWidget {
   const HomePage({super.key});
   @override
   State<HomePage> createState() => _HomePageState();
+}
+
+class AutoTeamBadge extends StatefulWidget {
+  const AutoTeamBadge({super.key, required this.team, this.manualLogoUrl = ''});
+  final String team;
+  final String manualLogoUrl;
+
+  @override
+  State<AutoTeamBadge> createState() => _AutoTeamBadgeState();
+}
+
+class _AutoTeamBadgeState extends State<AutoTeamBadge> {
+  String? _automaticLogoUrl;
+  static final Map<String, Future<String?>> _lookups = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveLogo();
+  }
+
+  @override
+  void didUpdateWidget(covariant AutoTeamBadge oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.team != widget.team) {
+      _automaticLogoUrl = null;
+      _resolveLogo();
+    }
+  }
+
+  String _cacheKey(String team) =>
+      'auto_team_logo_${Uri.encodeComponent(team.trim().toLowerCase())}';
+
+  Future<void> _resolveLogo() async {
+    final team = widget.team.trim();
+    if (team.isEmpty || widget.manualLogoUrl.trim().isNotEmpty) return;
+    final key = _cacheKey(team);
+    try {
+      final prefs = SharedPreferencesAsync();
+      final cachedAt = await prefs.getInt('${key}_time') ?? 0;
+      final cached = await prefs.getString(key);
+      final age = DateTime.now().millisecondsSinceEpoch - cachedAt;
+      final cacheDuration = cached?.isNotEmpty == true
+          ? const Duration(days: 30)
+          : const Duration(days: 1);
+      if (cachedAt > 0 && age < cacheDuration.inMilliseconds) {
+        if (mounted && cached != null && cached.isNotEmpty) {
+          setState(() => _automaticLogoUrl = cached);
+        }
+        return;
+      }
+      final future = _lookups.putIfAbsent(team.toLowerCase(), () => _searchCommons(team));
+      final url = await future;
+      _lookups.remove(team.toLowerCase());
+      await prefs.setString(key, url ?? '');
+      await prefs.setInt('${key}_time', DateTime.now().millisecondsSinceEpoch);
+      if (mounted && url != null && url.isNotEmpty) {
+        setState(() => _automaticLogoUrl = url);
+      }
+    } catch (error) {
+      debugPrint('Automatic team logo lookup failed for "$team": $error');
+    }
+  }
+
+  Future<String?> _searchCommons(String team) async {
+    final client = HttpClient()..connectionTimeout = const Duration(seconds: 7);
+    try {
+      final uri = Uri.https('commons.wikimedia.org', '/w/api.php', {
+        'action': 'query',
+        'generator': 'search',
+        'gsrsearch': '"$team" logo',
+        'gsrnamespace': '6',
+        'gsrlimit': '12',
+        'prop': 'imageinfo',
+        'iiprop': 'url',
+        'iiurlwidth': '160',
+        'format': 'json',
+      });
+      final request = await client.getUrl(uri).timeout(const Duration(seconds: 8));
+      request.headers.set(HttpHeaders.userAgentHeader, 'GlobalSportsLive/1.0 (team badge lookup)');
+      final response = await request.close().timeout(const Duration(seconds: 8));
+      if (response.statusCode != HttpStatus.ok) return null;
+      final body = await response.transform(utf8.decoder).join().timeout(const Duration(seconds: 8));
+      final decoded = jsonDecode(body);
+      if (decoded is! Map<String, dynamic>) return null;
+      final query = decoded['query'];
+      if (query is! Map) return null;
+      final pages = query['pages'];
+      if (pages is! Map) return null;
+
+      const ignored = {'fc', 'cf', 'afc', 'sc', 'club', 'football', 'soccer', 'team', 'national', 'cricket', 'basketball', 'logo'};
+      final wanted = team.toLowerCase().replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
+          .split(RegExp(r'\\s+'))
+          .where((word) => word.length > 1 && !ignored.contains(word))
+          .toSet();
+      if (wanted.isEmpty) return null;
+
+      final candidates = <Map<String, dynamic>>[];
+      for (final rawPage in pages.values) {
+        if (rawPage is! Map) continue;
+        final page = Map<String, dynamic>.from(rawPage);
+        final title = (page['title'] ?? '').toString().toLowerCase()
+            .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ');
+        final titleWords = title.split(RegExp(r'\\s+')).toSet();
+        if (!wanted.every(titleWords.contains)) continue;
+        final imageInfo = page['imageinfo'];
+        if (imageInfo is List && imageInfo.isNotEmpty && imageInfo.first is Map) {
+          candidates.add(Map<String, dynamic>.from(imageInfo.first));
+        }
+      }
+      if (candidates.isEmpty) return null;
+      final info = candidates.first;
+      final thumb = (info['thumburl'] ?? '').toString();
+      final original = (info['url'] ?? '').toString();
+      final selected = thumb.isNotEmpty ? thumb : original;
+      final parsed = Uri.tryParse(selected);
+      if (parsed == null || parsed.scheme != 'https') return null;
+      return selected;
+    } catch (error) {
+      debugPrint('Wikimedia Commons lookup error: $error');
+      return null;
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final team = widget.team.trim();
+    final initials = team.isEmpty
+        ? '?'
+        : team.split(RegExp(r'\\s+')).take(2)
+            .map((part) => part.isNotEmpty ? part[0] : '').join().toUpperCase();
+    final manual = widget.manualLogoUrl.trim();
+    final imageUrl = manual.isNotEmpty ? manual : (_automaticLogoUrl ?? '');
+    return Container(
+      width: 48,
+      height: 48,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: const Color(0xFF253449),
+        border: Border.all(color: Colors.white24, width: 2),
+      ),
+      child: imageUrl.isEmpty
+          ? Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14))
+          : ClipOval(
+              child: Image.network(
+                imageUrl,
+                width: 44,
+                height: 44,
+                fit: BoxFit.contain,
+                errorBuilder: (context, error, stackTrace) => Center(
+                  child: Text(initials, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
+                ),
+              ),
+            ),
+    );
+  }
 }
 
 class _HomePageState extends State<HomePage> {
@@ -752,36 +913,8 @@ class _HomePageState extends State<HomePage> {
         child: Text(text, style: const TextStyle(color: Colors.white60)),
       );
 
-  Widget _teamBadge(String team, {String logoUrl = ''}) {
-    final initials = team.trim().isEmpty
-        ? '?'
-        : team.trim().split(RegExp(r'\s+')).take(2).map((part) => part.isNotEmpty ? part[0] : '').join().toUpperCase();
-    Widget initialsFallback() => Text(
-          initials,
-          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14),
-        );
-    return Container(
-      width: 48,
-      height: 48,
-      alignment: Alignment.center,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: const Color(0xFF253449),
-        border: Border.all(color: Colors.white24, width: 2),
-      ),
-      child: logoUrl.isEmpty
-          ? initialsFallback()
-          : ClipOval(
-              child: Image.network(
-                logoUrl,
-                width: 44,
-                height: 44,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) => Center(child: initialsFallback()),
-              ),
-            ),
-    );
-  }
+  Widget _teamBadge(String team, {String logoUrl = ''}) =>
+      AutoTeamBadge(team: team, manualLogoUrl: logoUrl);
 
   Widget _matchCard(MatchItem m) {
     final isLive = m.status.toLowerCase() == 'live';

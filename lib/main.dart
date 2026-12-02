@@ -441,6 +441,8 @@ class _HomePageState extends State<HomePage> {
   String searchQuery = '';
   bool showSearchBox = false;
   bool _menuOpen = false;
+  bool showFavoritesOnly = false;
+  final Set<String> favorites = {};
   StreamSubscription<RemoteConfigUpdate>? _remoteConfigSubscription;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _settingsSubscription;
   String remoteAnnouncement = '';
@@ -451,6 +453,7 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    _loadFavorites();
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) setState(() => _clockNow = DateTime.now());
     });
@@ -471,6 +474,27 @@ class _HomePageState extends State<HomePage> {
         debugPrint('Remote Config update failed: $error');
       }
     });
+  }
+
+  Future<void> _loadFavorites() async {
+    try {
+      final saved = await SharedPreferencesAsync().getStringList('favorite_match_ids') ?? <String>[];
+      if (!mounted) return;
+      setState(() => favorites..clear()..addAll(saved));
+    } catch (error) {
+      debugPrint('Could not load saved matches: $error');
+    }
+  }
+
+  Future<void> _toggleFavorite(String matchId) async {
+    setState(() {
+      if (!favorites.add(matchId)) favorites.remove(matchId);
+    });
+    try {
+      await SharedPreferencesAsync().setStringList('favorite_match_ids', favorites.toList());
+    } catch (error) {
+      debugPrint('Could not save favorites: $error');
+    }
   }
 
   void _loadRemoteAnnouncement() {
@@ -593,6 +617,11 @@ class _HomePageState extends State<HomePage> {
         ),
         actions: [
           IconButton(
+            tooltip: showFavoritesOnly ? 'Show all matches' : 'Show favorite matches',
+            onPressed: () => setState(() => showFavoritesOnly = !showFavoritesOnly),
+            icon: Icon(showFavoritesOnly ? Icons.star : Icons.star_border_rounded, color: showFavoritesOnly ? neon : Colors.white),
+          ),
+          IconButton(
             tooltip: 'Refresh matches',
             onPressed: _refreshing ? null : _refreshMatches,
             icon: _refreshing
@@ -642,12 +671,13 @@ class _HomePageState extends State<HomePage> {
             });
           final filtered = all.where((m) {
             final catOk = category == 'All' || m.sport.toLowerCase() == category.toLowerCase();
+            final favOk = !showFavoritesOnly || favorites.contains(m.id);
             final q = searchQuery.trim().toLowerCase();
             final searchOk = q.isEmpty || [m.title, m.teamA, m.teamB, m.sport, m.channel]
                 .any((value) => value.toLowerCase().contains(q));
             final statusOk = statusFilter == 'All' ||
                 m.status.toLowerCase() == statusFilter.toLowerCase();
-            return catOk && searchOk && statusOk;
+            return catOk && favOk && searchOk && statusOk;
           }).toList();
           final live = filtered.where((m) => m.status.toLowerCase() == 'live').toList();
           final upcoming = filtered.where((m) => m.status.toLowerCase() == 'upcoming').toList();
@@ -969,6 +999,7 @@ class _HomePageState extends State<HomePage> {
     final startValue = m.data['startAt'];
     final startAt = startValue is Timestamp ? startValue.toDate().toLocal() : null;
     final remaining = startAt == null ? Duration.zero : startAt.difference(_clockNow);
+    final saved = favorites.contains(m.id);
     final timeLabel = startAt == null ? '' : TimeOfDay.fromDateTime(startAt).format(context);
     final dateLabel = startAt == null
         ? ''
@@ -1010,6 +1041,13 @@ class _HomePageState extends State<HomePage> {
                     child: Text(m.title.toUpperCase(), textAlign: TextAlign.center,
                       maxLines: 1, overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .5)),
+                  ),
+                  InkWell(
+                    onTap: () => _toggleFavorite(m.id),
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: Icon(saved ? Icons.star : Icons.star_border, color: saved ? neon : Colors.white54, size: 17),
+                    ),
                   ),
                 ],
               ),

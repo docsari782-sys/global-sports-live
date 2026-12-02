@@ -6,6 +6,7 @@ workflows:
     instance_type: mac_mini_m2
 
     environment:
+      java: 21
       flutter: stable
 
     scripts:

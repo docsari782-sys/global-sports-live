@@ -645,7 +645,7 @@ class CollectionAdminTab extends StatelessWidget {
 
   Future<void> _edit(BuildContext context, {String? id, Map<String, dynamic>? initial}) async {
     final controllers = <String, TextEditingController>{
-      for (final field in fields) TextEditingController(text: (initial != null ? initial[field]?.toString() : null) ?? '')
+      for (final field in fields) field: TextEditingController(text: (initial != null ? initial[field]?.toString() : null) ?? '')
     };
     bool saving = false;
     try {

@@ -996,6 +996,7 @@ class _HomePageState extends State<HomePage> {
   Widget _matchCard(MatchItem m) {
     final isLive = m.status.toLowerCase() == 'live';
     final isUpcoming = m.status.toLowerCase() == 'upcoming';
+    final isFinished = m.status.toLowerCase() == 'finished';
     final startValue = m.data['startAt'];
     final startAt = startValue is Timestamp ? startValue.toDate().toLocal() : null;
     final remaining = startAt == null ? Duration.zero : startAt.difference(_clockNow);
@@ -1081,26 +1082,32 @@ class _HomePageState extends State<HomePage> {
                         if (isLive) ...[
                           const LiveIndicator(),
                           if (m.score.isNotEmpty) ...[
-                            const SizedBox(height: 4),
+                            const SizedBox(height: 2),
                             Text(m.score, textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.bold)),
+                              style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.bold)),
+                          ],
+                          if (startAt != null) ...[
+                            const SizedBox(height: 2),
+                            Text(elapsedLabel, textAlign: TextAlign.center,
+                              style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
                           ],
                         ] else if (isUpcoming && startAt != null) ...[
                           Text(timeLabel, textAlign: TextAlign.center,
-                            style: const TextStyle(color: Color(0xFF55C9FF), fontSize: 18, fontWeight: FontWeight.w900)),
-                          const SizedBox(height: 2),
+                            style: const TextStyle(color: Color(0xFF55C9FF), fontSize: 17, fontWeight: FontWeight.w900)),
+                          const SizedBox(height: 1),
                           Text(dateLabel, textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white60, fontSize: 11)),
-                          const SizedBox(height: 7),
+                            style: const TextStyle(color: Colors.white60, fontSize: 10)),
+                          const SizedBox(height: 3),
                           Text(countdown, textAlign: TextAlign.center,
-                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 10)),
                         ] else ...[
-                          Text(m.score.isEmpty ? 'VS' : m.score, textAlign: TextAlign.center,
-                            style: const TextStyle(color: neon, fontWeight: FontWeight.w900, fontSize: 13)),
+                          Text(m.score.isEmpty ? (isFinished ? 'FINISHED' : 'VS') : m.score, textAlign: TextAlign.center,
+                            style: const TextStyle(color: neon, fontWeight: FontWeight.w900, fontSize: 11)),
                           if (startAt != null) ...[
-                            const SizedBox(height: 3),
-                            Text(timeLabel, style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                            Text(dateLabel, style: const TextStyle(color: Colors.white38, fontSize: 10)),
+                            const SizedBox(height: 2),
+                            Text(timeLabel, style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                            Text(dateLabel, style: const TextStyle(color: Colors.white38, fontSize: 9)),
+                            if (isFinished) Text(elapsedLabel, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
                           ],
                         ],
                       ],
@@ -1118,19 +1125,6 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ],
               ),
-              if ((isLive || m.status.toLowerCase() == 'finished') && startAt != null) ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: const Color(0xFF101B29),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(elapsedLabel, textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
-                ),
-              ],
-
             ],
           ),
         ),

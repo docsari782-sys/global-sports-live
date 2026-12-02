@@ -361,7 +361,7 @@ class _AutoTeamBadgeState extends State<AutoTeamBadge> {
 
       const ignored = {'fc', 'cf', 'afc', 'sc', 'club', 'football', 'soccer', 'team', 'national', 'cricket', 'basketball', 'logo'};
       final wanted = team.toLowerCase().replaceAll(RegExp(r'[^a-z0-9 ]'), ' ')
-          .split(RegExp(r'\\s+'))
+          .split(RegExp(r'\s+'))
           .where((word) => word.length > 1 && !ignored.contains(word))
           .toSet();
       if (wanted.isEmpty) return null;
@@ -372,7 +372,7 @@ class _AutoTeamBadgeState extends State<AutoTeamBadge> {
         final page = Map<String, dynamic>.from(rawPage);
         final title = (page['title'] ?? '').toString().toLowerCase()
             .replaceAll(RegExp(r'[^a-z0-9 ]'), ' ');
-        final titleWords = title.split(RegExp(r'\\s+')).toSet();
+        final titleWords = title.split(RegExp(r'\s+')).toSet();
         if (!wanted.every(titleWords.contains)) continue;
         final imageInfo = page['imageinfo'];
         if (imageInfo is List && imageInfo.isNotEmpty && imageInfo.first is Map) {
@@ -400,7 +400,7 @@ class _AutoTeamBadgeState extends State<AutoTeamBadge> {
     final team = widget.team.trim();
     final initials = team.isEmpty
         ? '?'
-        : team.split(RegExp(r'\\s+')).take(2)
+        : team.split(RegExp(r'\s+')).take(2)
             .map((part) => part.isNotEmpty ? part[0] : '').join().toUpperCase();
     final manual = widget.manualLogoUrl.trim();
     final imageUrl = manual.isNotEmpty ? manual : (_automaticLogoUrl ?? '');

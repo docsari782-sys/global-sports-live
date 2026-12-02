@@ -1730,7 +1730,7 @@ class _PlayerPageState extends State<PlayerPage> {
       if (c == null || !c.value.isInitialized) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('আগে ভিডিও চালু করুন, তারপর Floating Player ব্যবহার করুন।')),
+            const SnackBar(content: Text('ভিডিও চালু হওয়ার পর Floating Player ব্যবহার করুন।')),
           );
         }
         return;
@@ -1754,7 +1754,15 @@ class _PlayerPageState extends State<PlayerPage> {
         );
       }
     } catch (e) {
-      if (mounted) {  Future<void> _init() async {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Floating Player চালু করা যায়নি: $e')),
+        );
+      }
+    }
+  }
+
+  Future<void> _init() async {
     _bufferWatchdog?.cancel();
     final oldController = controller;
     controller = null;
@@ -1785,14 +1793,12 @@ class _PlayerPageState extends State<PlayerPage> {
           throw const FormatException('Invalid stream URL');
         }
         candidate = VideoPlayerController.networkUrl(uri);
-        if (mounted) {
-          setState(() {
-            _sourceIndex = index;
-            _switchingSource = true;
-            error = null;
-            isLoading = true;
-          });
-        }
+        setState(() {
+          _sourceIndex = index;
+          _switchingSource = true;
+          isLoading = true;
+          error = null;
+        });
         await candidate.initialize().timeout(const Duration(seconds: 18));
         if (!mounted) {
           await candidate.dispose();
@@ -1857,14 +1863,6 @@ class _PlayerPageState extends State<PlayerPage> {
       _reportedPlayerError = false;
     });
     await _trySourceFrom(nextIndex);
-  }
-
-tion
-              ? e.message
-              : 'Stream চালু করা যায়নি। লিংক, ইন্টারনেট অথবা স্ট্রিমের অনুমতি পরীক্ষা করুন।';
-        });
-      }
-    }
   }
 
   void _onControllerChanged() {
@@ -1958,10 +1956,7 @@ tion
         child: Stack(
           fit: StackFit.expand,
           children: [
-            if (ready)
-              Center(child: VideoPlayer(c))
-            else
-              const SizedBox.expand(),
+            if (ready) Center(child: VideoPlayer(c)) else const SizedBox.expand(),
             if (error != null)
               Container(
                 color: Colors.black87,
@@ -1980,9 +1975,8 @@ tion
                     ),
                   ],
                 ),
-              )
-            // No spinner or loading message is shown while switching providers or buffering.
-
+              ),
+            // Keep the screen visually clean while trying providers or buffering.
             if (ready && error == null) ...[
               Positioned(
                 left: 10,
@@ -2027,10 +2021,7 @@ tion
               left: 8,
               child: IconButton.filled(
                 tooltip: 'Floating Player',
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.black54,
-                  foregroundColor: Colors.white,
-                ),
+                style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
                 onPressed: _enterPictureInPicture,
                 icon: const Icon(Icons.picture_in_picture_alt),
               ),
@@ -2040,10 +2031,7 @@ tion
               right: 8,
               child: IconButton.filled(
                 tooltip: isFullscreen ? 'Exit full screen' : 'Full screen',
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.black54,
-                  foregroundColor: Colors.white,
-                ),
+                style: IconButton.styleFrom(backgroundColor: Colors.black54, foregroundColor: Colors.white),
                 onPressed: _toggleFullscreen,
                 icon: Icon(isFullscreen ? Icons.fullscreen_exit : Icons.fullscreen),
               ),
@@ -2060,10 +2048,7 @@ tion
       return Scaffold(backgroundColor: Colors.black, body: Center(child: _videoView()));
     }
     if (isFullscreen) {
-      return Scaffold(
-        backgroundColor: Colors.black,
-        body: Center(child: _videoView()),
-      );
+      return Scaffold(backgroundColor: Colors.black, body: Center(child: _videoView()));
     }
     return Scaffold(
       appBar: AppBar(title: Text(widget.match.title)),

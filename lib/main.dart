@@ -646,58 +646,6 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
-  Widget _buildHomeWhileMatchesLoad(Widget message) {
-    const sports = ['All', 'Cricket', 'Football', 'Tennis', 'Basketball', 'Hockey', 'Badminton', 'Volleyball'];
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
-      children: [
-        if (remoteAnnouncement.isNotEmpty) ...[
-          AnnouncementTicker(message: remoteAnnouncement),
-          const SizedBox(height: 12),
-        ],
-        const Text('SPORTS', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1)),
-        const SizedBox(height: 7),
-        Wrap(
-          spacing: 7,
-          runSpacing: 7,
-          children: sports.map((sport) => ChoiceChip(
-            label: Text(sport),
-            selected: category == sport,
-            selectedColor: neon.withOpacity(.22),
-            onSelected: (_) => setState(() => category = sport),
-          )).toList(),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 7,
-          children: ['All', 'Live', 'Upcoming', 'Finished'].map((status) => ChoiceChip(
-            label: Text(status),
-            selected: statusFilter == status,
-            selectedColor: neon.withOpacity(.22),
-            onSelected: (_) => setState(() => statusFilter = status),
-          )).toList(),
-        ),
-        if (showSearchBox) ...[
-          const SizedBox(height: 10),
-          TextField(
-            autofocus: true,
-            onChanged: (value) => setState(() => searchQuery = value),
-            decoration: InputDecoration(
-              hintText: 'Search matches and teams',
-              prefixIcon: const Icon(Icons.search, color: neon),
-              suffixIcon: IconButton(
-                onPressed: () => setState(() { searchQuery = ''; showSearchBox = false; }),
-                icon: const Icon(Icons.close),
-              ),
-            ),
-          ),
-        ],
-        const SizedBox(height: 18),
-        message,
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -1099,28 +1047,6 @@ class _HomePageState extends State<HomePage> {
             child: const Text('ঠিক আছে', style: TextStyle(color: neon)),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _statusChip(String value, int count) {
-    final selected = statusFilter == value;
-    final color = value == 'Live' ? liveRed : neon;
-    return Padding(
-      padding: const EdgeInsets.only(right: 6),
-      child: OutlinedButton(
-        onPressed: () => setState(() => statusFilter = value),
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(0, 30),
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          visualDensity: VisualDensity.compact,
-          backgroundColor: selected ? color.withOpacity(.18) : Colors.transparent,
-          foregroundColor: selected ? color : Colors.white70,
-          side: BorderSide(color: selected ? color : Colors.white24, width: selected ? 1.4 : 1),
-          shape: const StadiumBorder(),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-        ),
-        child: Text('$value ($count)', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800)),
       ),
     );
   }

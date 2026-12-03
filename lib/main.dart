@@ -589,6 +589,58 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
+  Widget _buildHomeWhileMatchesLoad(Widget message) {
+    const sports = ['All', 'Cricket', 'Football', 'Tennis', 'Basketball', 'Hockey', 'Badminton', 'Volleyball'];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24),
+      children: [
+        if (remoteAnnouncement.isNotEmpty) ...[
+          AnnouncementTicker(message: remoteAnnouncement),
+          const SizedBox(height: 12),
+        ],
+        const Text('SPORTS', style: TextStyle(color: Colors.white70, fontSize: 11, fontWeight: FontWeight.w900, letterSpacing: 1)),
+        const SizedBox(height: 7),
+        Wrap(
+          spacing: 7,
+          runSpacing: 7,
+          children: sports.map((sport) => ChoiceChip(
+            label: Text(sport),
+            selected: category == sport,
+            selectedColor: neon.withOpacity(.22),
+            onSelected: (_) => setState(() => category = sport),
+          )).toList(),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 7,
+          children: ['All', 'Live', 'Upcoming', 'Finished'].map((status) => ChoiceChip(
+            label: Text(status),
+            selected: statusFilter == status,
+            selectedColor: neon.withOpacity(.22),
+            onSelected: (_) => setState(() => statusFilter = status),
+          )).toList(),
+        ),
+        if (showSearchBox) ...[
+          const SizedBox(height: 10),
+          TextField(
+            autofocus: true,
+            onChanged: (value) => setState(() => searchQuery = value),
+            decoration: InputDecoration(
+              hintText: 'Search matches and teams',
+              prefixIcon: const Icon(Icons.search, color: neon),
+              suffixIcon: IconButton(
+                onPressed: () => setState(() { searchQuery = ''; showSearchBox = false; }),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          ),
+        ],
+        const SizedBox(height: 18),
+        message,
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -654,10 +706,16 @@ class _HomePageState extends State<HomePage> {
         stream: matchesRef.snapshots(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return const Center(child: Text('Could not load matches. Check Firestore Rules and connection.'));
+            return _buildHomeWhileMatchesLoad(const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Text('ম্যাচ লোড করা যাচ্ছে না। ইন্টারনেট সংযোগ বা Firestore অনুমতি পরীক্ষা করুন।', textAlign: TextAlign.center, style: TextStyle(color: Colors.orangeAccent)),
+            ));
           }
           if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator(color: neon));
+            return _buildHomeWhileMatchesLoad(const Padding(
+              padding: EdgeInsets.symmetric(vertical: 28),
+              child: Center(child: CircularProgressIndicator(color: neon)),
+            ));
           }
           final all = snapshot.data!.docs
               .map((d) => MatchItem(d.id, d.data()))

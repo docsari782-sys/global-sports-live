@@ -1051,6 +1051,8 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
+        ],
+      ),
       bottomNavigationBar: _menuOpen ? null : SafeArea(
         child: Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 5),

@@ -589,6 +589,63 @@ class _HomePageState extends State<HomePage> {
     super.dispose();
   }
 
+
+  Widget _homeSport(String name, IconData icon) {
+    final selected = category == name;
+    return GestureDetector(
+      onTap: () => setState(() => category = name),
+      child: SizedBox(
+        width: 64,
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: selected ? neon.withOpacity(.2) : const Color(0xFF1B293A),
+                border: Border.all(
+                  color: selected ? neon : Colors.white12,
+                  width: selected ? 2 : 1,
+                ),
+              ),
+              child: Icon(icon, color: selected ? neon : Colors.white70, size: 18),
+            ),
+            const SizedBox(height: 2),
+            Text(name, maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10, color: selected ? neon : Colors.white70, fontWeight: FontWeight.w700)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _homeFeedMessage(String message, {required IconData icon}) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(22),
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          decoration: BoxDecoration(
+            color: panel,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white10),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon, color: neon, size: 34),
+              const SizedBox(height: 10),
+              Text(message, textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.45)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
   Widget _buildHomeWhileMatchesLoad(Widget message) {
     const sports = ['All', 'Cricket', 'Football', 'Tennis', 'Basketball', 'Hockey', 'Badminton', 'Volleyball'];
     return ListView(
@@ -702,151 +759,186 @@ class _HomePageState extends State<HomePage> {
                   setState(() => _menuOpen = false);
                 }
               },
-              child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: matchesRef.snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return _buildHomeWhileMatchesLoad(const Padding(
-              padding: EdgeInsets.symmetric(vertical: 28),
-              child: Text('ম্যাচ লোড করা যাচ্ছে না। ইন্টারনেট সংযোগ বা Firestore অনুমতি পরীক্ষা করুন।', textAlign: TextAlign.center, style: TextStyle(color: Colors.orangeAccent)),
-            ));
-          }
-          if (!snapshot.hasData) {
-            return _buildHomeWhileMatchesLoad(const Padding(
-              padding: EdgeInsets.symmetric(vertical: 28),
-              child: Center(child: CircularProgressIndicator(color: neon)),
-            ));
-          }
-          final all = snapshot.data!.docs
-              .map((d) => MatchItem(d.id, d.data()))
-              .toList()
-            ..sort((a, b) {
-              final aTime = a.data['startAt'];
-              final bTime = b.data['startAt'];
-              final aDate = aTime is Timestamp ? aTime.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
-              final bDate = bTime is Timestamp ? bTime.toDate() : DateTime.fromMillisecondsSinceEpoch(0);
-              return aDate.compareTo(bDate);
-            });
-          final filtered = all.where((m) {
-            final catOk = category == 'All' || m.sport.toLowerCase() == category.toLowerCase();
-            final favOk = !showFavoritesOnly || favorites.contains(m.id);
-            final q = searchQuery.trim().toLowerCase();
-            final searchOk = q.isEmpty || [m.title, m.teamA, m.teamB, m.sport, m.channel]
-                .any((value) => value.toLowerCase().contains(q));
-            final statusOk = statusFilter == 'All' ||
-                m.status.toLowerCase() == statusFilter.toLowerCase();
-            return catOk && favOk && searchOk && statusOk;
-          }).toList();
-          final live = filtered.where((m) => m.status.toLowerCase() == 'live').toList();
-          final upcoming = filtered.where((m) => m.status.toLowerCase() == 'upcoming').toList();
-          final finished = filtered.where((m) => m.status.toLowerCase() == 'finished').toList();
-          final sports = ['All', 'Cricket', 'Football', 'Tennis', 'Basketball', 'Hockey', 'Badminton', 'Volleyball', 'Rugby', 'Boxing', 'Golf'];
-          return ListView(
-            padding: const EdgeInsets.fromLTRB(12, 8, 12, 26),
-            children: [
-              if (remoteAnnouncement.isNotEmpty) ...[
-                AnnouncementTicker(message: remoteAnnouncement),
-                const SizedBox(height: 10),
-              ],
-              SizedBox(
-                height: 58,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: sports.map((sport) {
-                    final selected = category == sport;
-                    final icons = <String, IconData>{
-                      'All': Icons.apps_rounded,
-                      'Cricket': Icons.sports_cricket_rounded,
-                      'Football': Icons.sports_soccer_rounded,
-                      'Tennis': Icons.sports_tennis_rounded,
-                      'Basketball': Icons.sports_basketball_rounded,
-                      'Hockey': Icons.sports_hockey_rounded,
-                      'Badminton': Icons.sports_tennis_rounded,
-                      'Volleyball': Icons.sports_volleyball_rounded,
-                      'Rugby': Icons.sports_rugby_rounded,
-                      'Boxing': Icons.sports_mma_rounded,
-                      'Golf': Icons.golf_course_rounded,
-                    };
-                    return GestureDetector(
-                      onTap: () => setState(() => category = sport),
-                      child: Container(
-                        width: 68,
-                        margin: const EdgeInsets.only(right: 8),
-                        child: Column(
-                          children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: selected ? neon.withOpacity(.18) : const Color(0xFF1B293A),
-                                border: Border.all(color: selected ? neon : Colors.white12, width: selected ? 2 : 1),
-                              ),
-                              child: Icon(icons[sport] ?? Icons.sports, color: selected ? neon : Colors.white70, size: 19),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(sport, maxLines: 1, overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 10, color: selected ? neon : Colors.white70, fontWeight: FontWeight.w700)),
-                          ],
-                        ),
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ),
-              const SizedBox(height: 8),
-              SizedBox(
-                height: 42,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  children: [
-                    _statusChip('All', all.length),
-                    _statusChip('Live', all.where((m) => m.status.toLowerCase() == 'live').length),
-                    _statusChip('Upcoming', all.where((m) => m.status.toLowerCase() == 'upcoming').length),
-                    _statusChip('Finished', all.where((m) => m.status.toLowerCase() == 'finished').length),
-                  ],
-                ),
-              ),
-              if (showSearchBox) ...[
-                const SizedBox(height: 8),
-                TextField(
-                  autofocus: true,
-                  onChanged: (value) => setState(() => searchQuery = value),
-                  decoration: InputDecoration(
-                    hintText: 'Search matches and teams',
-                    prefixIcon: const Icon(Icons.search, color: neon),
-                    suffixIcon: IconButton(
-                      onPressed: () => setState(() { searchQuery = ''; showSearchBox = false; }),
-                      icon: const Icon(Icons.close),
+              child: Column(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 12, 7),
+                    child: AnnouncementTicker(
+                      message: remoteAnnouncement.isNotEmpty
+                          ? remoteAnnouncement
+                          : 'WELCOME TO GLOBAL SPORTS LIVE  •  LIVE SPORTS UPDATES',
                     ),
                   ),
-                ),
-              ],
-              const SizedBox(height: 7),
-              if (statusFilter == 'Live' || (statusFilter == 'All' && live.isNotEmpty)) ...[
-                _sectionTitle('LIVE NOW', '${live.length} matches'),
-                const SizedBox(height: 5),
-                if (live.isEmpty) _empty('No live matches right now'),
-                ...live.map(_matchCard),
-              ],
-              if (statusFilter == 'Upcoming' || (statusFilter == 'All' && upcoming.isNotEmpty)) ...[
-                if (live.isNotEmpty && statusFilter == 'All') const SizedBox(height: 5),
-                _sectionTitle('UPCOMING', '${upcoming.length} matches'),
-                const SizedBox(height: 5),
-                if (upcoming.isEmpty) _empty('No upcoming matches yet'),
-                ...upcoming.map(_matchCard),
-              ],
-              if (statusFilter == 'Finished' || (statusFilter == 'All' && finished.isNotEmpty)) ...[
-                if ((live.isNotEmpty || upcoming.isNotEmpty) && statusFilter == 'All') const SizedBox(height: 5),
-                _sectionTitle('FINISHED', '${finished.length} matches'),
-                const SizedBox(height: 5),
-                if (finished.isEmpty) _empty('No finished matches yet'),
-                ...finished.map(_matchCard),
-              ],
-              if (filtered.isEmpty) _empty('No matches found'),
-            ],
-          );
-        },
+                  SizedBox(
+                    height: 60,
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      scrollDirection: Axis.horizontal,
+                      children: [
+                        _homeSport('All', Icons.apps_rounded),
+                        _homeSport('Cricket', Icons.sports_cricket_rounded),
+                        _homeSport('Football', Icons.sports_soccer_rounded),
+                        _homeSport('Tennis', Icons.sports_tennis_rounded),
+                        _homeSport('Basketball', Icons.sports_basketball_rounded),
+                        _homeSport('Hockey', Icons.sports_hockey_rounded),
+                        _homeSport('Badminton', Icons.sports_tennis_rounded),
+                        _homeSport('Volleyball', Icons.sports_volleyball_rounded),
+                        _homeSport('Rugby', Icons.sports_rugby_rounded),
+                      ],
+                    ),
+                  ),
+                  SizedBox(
+                    height: 42,
+                    child: ListView(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      scrollDirection: Axis.horizontal,
+                      children: ['All', 'Live', 'Upcoming', 'Finished'].map((value) {
+                        final selected = statusFilter == value;
+                        final color = value == 'Live' ? liveRed : neon;
+                        return Padding(
+                          padding: const EdgeInsets.only(right: 7),
+                          child: ChoiceChip(
+                            label: Text(value),
+                            selected: selected,
+                            onSelected: (_) => setState(() => statusFilter = value),
+                            selectedColor: color.withOpacity(.2),
+                            backgroundColor: panel,
+                            side: BorderSide(color: selected ? color : Colors.white24),
+                            labelStyle: TextStyle(
+                              color: selected ? color : Colors.white70,
+                              fontSize: 11,
+                              fontWeight: FontWeight.w800,
+                            ),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ),
+                  if (showSearchBox)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+                      child: TextField(
+                        autofocus: true,
+                        onChanged: (value) => setState(() => searchQuery = value),
+                        decoration: InputDecoration(
+                          hintText: 'Search matches and teams',
+                          prefixIcon: const Icon(Icons.search, color: neon),
+                          suffixIcon: IconButton(
+                            onPressed: () => setState(() {
+                              searchQuery = '';
+                              showSearchBox = false;
+                            }),
+                            icon: const Icon(Icons.close),
+                          ),
+                        ),
+                      ),
+                    ),
+                  Expanded(
+                    child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                      stream: matchesRef.snapshots(),
+                      builder: (context, snapshot) {
+                        if (snapshot.hasError) {
+                          return _homeFeedMessage(
+                            'ম্যাচ লোড করা যাচ্ছে না। ইন্টারনেট সংযোগ বা Firestore অনুমতি পরীক্ষা করুন।',
+                            icon: Icons.cloud_off_rounded,
+                          );
+                        }
+                        if (!snapshot.hasData) {
+                          return const Center(
+                            child: CircularProgressIndicator(color: neon),
+                          );
+                        }
+                        try {
+                          final all = snapshot.data!.docs
+                              .map((doc) => MatchItem(doc.id, doc.data()))
+                              .toList()
+                            ..sort((a, b) {
+                              final aValue = a.data['startAt'];
+                              final bValue = b.data['startAt'];
+                              final aDate = aValue is Timestamp
+                                  ? aValue.toDate()
+                                  : DateTime.fromMillisecondsSinceEpoch(0);
+                              final bDate = bValue is Timestamp
+                                  ? bValue.toDate()
+                                  : DateTime.fromMillisecondsSinceEpoch(0);
+                              return aDate.compareTo(bDate);
+                            });
+                          final query = searchQuery.trim().toLowerCase();
+                          final filtered = all.where((match) {
+                            final categoryOk = category == 'All' ||
+                                match.sport.toLowerCase() == category.toLowerCase();
+                            final favoriteOk = !showFavoritesOnly ||
+                                favorites.contains(match.id);
+                            final searchOk = query.isEmpty ||
+                                [match.title, match.teamA, match.teamB, match.sport, match.channel]
+                                    .any((value) => value.toLowerCase().contains(query));
+                            final statusOk = statusFilter == 'All' ||
+                                match.status.toLowerCase() == statusFilter.toLowerCase();
+                            return categoryOk && favoriteOk && searchOk && statusOk;
+                          }).toList();
+
+                          final live = filtered.where((m) => m.status.toLowerCase() == 'live').toList();
+                          final upcoming = filtered.where((m) => m.status.toLowerCase() == 'upcoming').toList();
+                          final finished = filtered.where((m) => m.status.toLowerCase() == 'finished').toList();
+                          final sections = <Widget>[];
+
+                          if (statusFilter == 'All' || statusFilter == 'Live') {
+                            sections.add(_sectionTitle('LIVE NOW', '${live.length} matches'));
+                            sections.add(const SizedBox(height: 6));
+                            if (live.isEmpty) {
+                              sections.add(_empty('No live matches right now'));
+                            } else {
+                              sections.addAll(live.map(_matchCard));
+                            }
+                          }
+                          if (statusFilter == 'All' || statusFilter == 'Upcoming') {
+                            sections.add(const SizedBox(height: 7));
+                            sections.add(_sectionTitle('UPCOMING', '${upcoming.length} matches'));
+                            sections.add(const SizedBox(height: 6));
+                            if (upcoming.isEmpty) {
+                              sections.add(_empty('No upcoming matches yet'));
+                            } else {
+                              sections.addAll(upcoming.map(_matchCard));
+                            }
+                          }
+                          if (statusFilter == 'All' || statusFilter == 'Finished') {
+                            if (finished.isNotEmpty || statusFilter == 'Finished') {
+                              sections.add(const SizedBox(height: 7));
+                              sections.add(_sectionTitle('RECENT / FINISHED', '${finished.length} matches'));
+                              sections.add(const SizedBox(height: 6));
+                              if (finished.isEmpty) {
+                                sections.add(_empty('No finished matches yet'));
+                              } else {
+                                sections.addAll(finished.map(_matchCard));
+                              }
+                            }
+                          }
+                          if (filtered.isEmpty && (showFavoritesOnly || query.isNotEmpty || category != 'All')) {
+                            sections
+                              ..clear()
+                              ..add(_homeFeedMessage(
+                                showFavoritesOnly
+                                    ? 'No favorite matches yet. Tap the star on a match to save it.'
+                                    : 'No matches found for this selection.',
+                                icon: Icons.search_off_rounded,
+                              ));
+                          }
+                          return ListView(
+                            padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+                            children: sections,
+                          );
+                        } catch (error, stack) {
+                          debugPrint('Home match feed rendering failed: $error\n$stack');
+                          return _homeFeedMessage(
+                            'ম্যাচের তথ্য দেখাতে সমস্যা হয়েছে। Admin Panel-এর ম্যাচের তথ্য যাচাই করুন।',
+                            icon: Icons.warning_amber_rounded,
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -959,8 +1051,6 @@ class _HomePageState extends State<HomePage> {
               ),
             ),
           ),
-        ],
-      ),
       bottomNavigationBar: _menuOpen ? null : SafeArea(
         child: Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 5),

@@ -740,7 +740,7 @@ class _HomePageState extends State<HomePage> {
                     child: ListView(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       scrollDirection: Axis.horizontal,
-                      children: ['All', 'Live', 'Upcoming', 'Finished'].map((value) {
+                      children: ['All', 'Live', 'Recent', 'Upcoming'].map((value) {
                         final selected = statusFilter == value;
                         final color = value == 'Live' ? liveRed : neon;
                         return Padding(
@@ -822,7 +822,9 @@ class _HomePageState extends State<HomePage> {
                                 [match.title, match.teamA, match.teamB, match.sport, match.channel]
                                     .any((value) => value.toLowerCase().contains(query));
                             final statusOk = statusFilter == 'All' ||
-                                match.status.toLowerCase() == statusFilter.toLowerCase();
+                                (statusFilter == 'Recent'
+                                    ? match.status.toLowerCase() == 'finished'
+                                    : match.status.toLowerCase() == statusFilter.toLowerCase());
                             return categoryOk && favoriteOk && searchOk && statusOk;
                           }).toList();
 
@@ -850,13 +852,13 @@ class _HomePageState extends State<HomePage> {
                               sections.addAll(upcoming.map(_matchCard));
                             }
                           }
-                          if (statusFilter == 'All' || statusFilter == 'Finished') {
+                          if (statusFilter == 'All' || statusFilter == 'Recent') {
                             if (finished.isNotEmpty || statusFilter == 'Finished') {
                               sections.add(const SizedBox(height: 7));
                               sections.add(_sectionTitle('RECENT / FINISHED', '${finished.length} matches'));
                               sections.add(const SizedBox(height: 6));
                               if (finished.isEmpty) {
-                                sections.add(_empty('No finished matches yet'));
+                                sections.add(_empty('No recent matches yet'));
                               } else {
                                 sections.addAll(finished.map(_matchCard));
                               }
@@ -1122,9 +1124,9 @@ class _HomePageState extends State<HomePage> {
               Row(
                 children: [
                   Expanded(
-                    child: Text(m.title.toUpperCase(), textAlign: TextAlign.center,
+                    child: Text('${m.sport.toUpperCase()}  •  ${m.title.toUpperCase()}', textAlign: TextAlign.center,
                       maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, letterSpacing: .5)),
+                      style: const TextStyle(color: Colors.white70, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: .45)),
                   ),
                   InkWell(
                     onTap: () => _toggleFavorite(m.id),
